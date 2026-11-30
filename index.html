@@ -715,7 +715,7 @@ function arcPoints(cx, cy, r, a0, a1, segLen = 0.15) {
    Excellon drill parser
    ===================================================================== */
 function parseExcellon(text, name) {
-  let unit = 25.4, zeros = 'LZ', fi = 2, fd = 4, fmtSet = false, plated = /npth|non.?plated|unplated/i.test(name) ? false : true;
+  let unit = 25.4, zeros = 'LZ', fi = 2, fd = 4, fmtSet = false, zerosSet = false, plated = /npth|non.?plated|unplated/i.test(name) ? false : true;
   const tools = {}, toolPlated = {}; let cur = null, x = 0, y = 0, route = false, down = false;
   const holes = [];
   const pnum = (s) => {
@@ -729,6 +729,13 @@ function parseExcellon(text, name) {
     const mx = s.match(/X([+-]?[\d.]+)/), my = s.match(/Y([+-]?[\d.]+)/);
     return [mx ? pnum(mx[1]) : x, my ? pnum(my[1]) : y];
   };
+  // No LZ/TZ given (EAGLE / Fusion .xln, bare M72 headers): integer coordinates that end in 0 mean trailing
+  // zeros are kept, so the numbers are right-aligned (leading zeros suppressed) — read them as TZ.
+  // Without a stated format the number of decimals is a guess, so the hole set is rescaled to the Gerbers later.
+  if (!/^\s*(INCH|METRIC|M71|M72)[^\n]*(LZ|TZ)/im.test(text) && !/FILE_FORMAT/i.test(text)) {
+    const ints = (text.match(/[XY][+-]?\d+(?=[XY\s]|$)/gm) || []).map(t => t.replace(/^[XY][+-]?/, ''));
+    if (ints.length && ints.some(t => t.length > 1 && t.endsWith('0'))) zeros = 'TZ';
+  }
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim().toUpperCase();
     if (!line) continue;
@@ -743,13 +750,13 @@ function parseExcellon(text, name) {
     if (/^(METRIC|M71)/.test(line)) {
       unit = 1; if (!fmtSet) { fi = 3; fd = 3; }
       const f = line.match(/(0+)\.(0+)/); if (f) { fi = f[1].length; fd = f[2].length; fmtSet = true; }
-      if (line.includes('TZ')) zeros = 'TZ'; else if (line.includes('LZ')) zeros = 'LZ';
+      if (line.includes('TZ')) { zeros = 'TZ'; zerosSet = true; } else if (line.includes('LZ')) { zeros = 'LZ'; zerosSet = true; }
       continue;
     }
     if (/^(INCH|M72)/.test(line)) {
       unit = 25.4; if (!fmtSet) { fi = 2; fd = 4; }
       const f = line.match(/(0+)\.(0+)/); if (f) { fi = f[1].length; fd = f[2].length; fmtSet = true; }
-      if (line.includes('TZ')) zeros = 'TZ'; else if (line.includes('LZ')) zeros = 'LZ';
+      if (line.includes('TZ')) { zeros = 'TZ'; zerosSet = true; } else if (line.includes('LZ')) { zeros = 'LZ'; zerosSet = true; }
       continue;
     }
     const td = line.match(/^T(\d+)(?:[FSBHZ][\d.]*)*C([\d.]+)/);
@@ -775,7 +782,7 @@ function parseExcellon(text, name) {
       else holes.push({ x, y, d: tools[cur], plated: toolPlated[cur] ?? plated });
     }
   }
-  return { holes };
+  return { holes, scaleGuess: !fmtSet && !/[XY][+-]?\d*\.\d/.test(text) };
 }
 
 /* =====================================================================
@@ -993,7 +1000,7 @@ function detectType(name, text) {
     if (f[0] === 'drillmap') return 'ignore';
   }
   const has = re => re.test(n);
-  if (has(/edge[._ -]?cuts|outline|profile|board[._ -]?shape|\.(gko|gm1|gml|dim|oln|bdr|mill)$/)) return 'outline';
+  if (has(/edge[._ -]?cuts|outline|profile|border|dimension|board[._ -]?shape|\.(gko|gm1|gml|dim|oln|bdr|mill)$/)) return 'outline';
   if (has(/f[._]mask|top[._ -]?(solder)?[._ -]?mask|(solder)?mask[._ -]?top|\.(gts|stc|smt|tsm)$/)) return 'top-mask';
   if (has(/b[._]mask|bot(tom)?[._ -]?(solder)?[._ -]?mask|(solder)?mask[._ -]?bot|\.(gbs|sts|smb|bsm)$/)) return 'bottom-mask';
   if (has(/f[._]silk|top[._ -]?silk|silk[a-z]*[._ -]?top|top[._ -]?legend|\.(gto|plc|sst|tsk)$/)) return 'top-silk';
@@ -1008,7 +1015,9 @@ function detectType(name, text) {
   // PADS / Mentor / OrCAD style sets: files named just "gtl", "gbs", "drl2", "rout" (no extension),
   // with the layer name repeated in the %LN...*% statement
   const base = n.replace(/^.*[\/\\]/, ''), ln = head.match(/%LN([^*%]+)\*/);
-  for (const k of [base.includes('.') ? '' : base, ln ? ln[1].trim().toLowerCase() : '']) if (k) { const t = bareLayerType(k); if (t) return t; }
+  // ...and EAGLE / Fusion CAM sets that end the name in the layer: "board_TOP.gbr", "board_BOTTOM.gbr"
+  const tail = base.includes('.') ? base.replace(/\.[^.]*$/, '').split(/[._ -]/).pop() : '';
+  for (const k of [base.includes('.') ? '' : base, ln ? ln[1].trim().toLowerCase() : '', tail]) if (k) { const t = bareLayerType(k); if (t) return t; }
   return 'ignore';
 }
 function bareLayerType(k) {
@@ -1188,12 +1197,17 @@ function chainLoops(segs) {
     let pts = segs[k].slice(), flipped = false;
     for (;;) {
       if (pts.length > 2 && d2(pts[0], pts[pts.length - 1]) < tol) break;
-      const end = pts[pts.length - 1]; let found = false;
+      // Take the closest free end, not the first one within tolerance: mouse-bite perforations draw
+      // tiny circles right against the edge arcs, and a first-match search wanders off onto them
+      const end = pts[pts.length - 1]; let found = false, bm = -1, bRev = false, bd = tol;
       for (let m = 0; m < segs.length; m++) {
         if (used[m]) continue; const s = segs[m];
-        if (d2(s[0], end) < tol) { pts.push(...s.slice(1)); used[m] = true; found = true; break; }
-        if (d2(s[s.length - 1], end) < tol) { pts.push(...s.slice().reverse().slice(1)); used[m] = true; found = true; break; }
+        const da = d2(s[0], end), db = d2(s[s.length - 1], end);
+        if (da < bd) { bd = da; bm = m; bRev = false; }
+        if (db < bd) { bd = db; bm = m; bRev = true; }
+        if (bd < 1e-7) break;
       }
+      if (bm >= 0) { const s = segs[bm]; pts.push(...(bRev ? s.slice().reverse() : s).slice(1)); used[bm] = true; found = true; }
       if (!found) { if (flipped) break; pts.reverse(); flipped = true; }
     }
     if (pts.length > 2 && d2(pts[0], pts[pts.length - 1]) < closeTol) {
@@ -1245,6 +1259,16 @@ function findPanelBoards(loops, sample) {
     const counts = g.ls.map(l => sample.filter(q => pip(q, l.p)).length), tot = counts.reduce((a, c) => a + c, 0);
     if (counts.filter(c => c > 0).length < g.ls.length * 0.8 || tot < sample.length * 0.6) continue;
     if (!best || tot > best.tot) best = { ls: g.ls, bs, tot };
+  }
+  if (!best) {
+    // A shared sheet of different designs (several unrelated outlines side by side, no frame):
+    // the separate top-level loops are the boards when, between them, they hold the pads
+    const big = loops.filter(l => { const b = polyBounds(l.p); return b[2] - b[0] >= 3 && b[3] - b[1] >= 3; });
+    const top = big.filter(l => !big.some(o => o !== l && o.a > l.a && pip(l.p[0], o.p)));
+    if (top.length >= 2) {
+      const counts = top.map(l => sample.filter(q => pip(q, l.p)).length), tot = counts.reduce((a, c) => a + c, 0);
+      if (counts.filter(c => c > 0).length >= 2 && tot >= sample.length * 0.9) best = { ls: top, bs: top.map(l => polyBounds(l.p)), tot };
+    }
   }
   if (!best) return null;
   const cols = new Set(best.bs.map(b => Math.round(b[0] * 2))).size, rows = new Set(best.bs.map(b => Math.round(b[1] * 2))).size;
@@ -1502,16 +1526,35 @@ function parseFile(f) {
   if (f.parsed && f.parsedAs === kind) return;
   try {
     f.parsed = kind === 'excellon' ? parseExcellon(f.text, f.name) : kind === 'pnp' ? parsePnP(f.text, f.name) : parseGerber(f.text);
-    f.parsedAs = kind; f.err = null;
+    f.parsedAs = kind; f.err = null; f.fitKey = null;
   } catch (e) { f.parsed = null; f.err = e.message || String(e); }
 }
 
 function copperFlashes() { return ['top-copper', 'bottom-copper', 'inner'].flatMap(t => opsOf(t)).filter(o => o.t === 'flash'); }
+// A drill file without a stated number format can be off by a power of ten; pick the scale that puts
+// the most holes inside the copper / outline extents (the stated or default scale wins ties)
+function drillFit(f) {
+  if (!f.parsed.scaleGuess || !f.parsed.holes.length) return 1;
+  let b = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const t of ['top-copper', 'bottom-copper', 'inner', 'outline', 'top-mask', 'bottom-mask']) {
+    const ops = opsOf(t); if (!ops.length) continue; const ob = opsBounds(ops);
+    b = [Math.min(b[0], ob[0]), Math.min(b[1], ob[1]), Math.max(b[2], ob[2]), Math.max(b[3], ob[3])];
+  }
+  if (!(b[2] > b[0])) return 1;
+  const key = b.map(v => v.toFixed(2)).join(','); if (f.fitKey === key) return f.fit;
+  const tol = 0.02 * Math.max(b[2] - b[0], b[3] - b[1]);
+  let best = 1, bestN = -1;
+  for (const k of [1, 10, 0.1, 100, 0.01]) {
+    let n = 0; for (const h of f.parsed.holes) if (h.x * k >= b[0] - tol && h.x * k <= b[2] + tol && h.y * k >= b[1] - tol && h.y * k <= b[3] + tol) n++;
+    if (n > bestN) { bestN = n; best = k; }
+  }
+  f.fitKey = key; f.fit = best; return best;
+}
 function collectHoles() {
   const holes = [];
   for (const f of state.files) {
     if (!f.parsed || f.err || f.hidden) continue;
-    if (f.type === 'drill' || f.type === 'drill-npth') for (const h of f.parsed.holes) holes.push({ ...h, plated: f.type === 'drill' ? h.plated : false });
+    if (f.type === 'drill' || f.type === 'drill-npth') { const k = drillFit(f); for (const h of f.parsed.holes) holes.push({ ...h, x: h.x * k, y: h.y * k, ...(h.x2 != null ? { x2: h.x2 * k, y2: h.y2 * k } : {}), plated: f.type === 'drill' ? h.plated : false }); }
     if (f.type === 'drill-gerber') {
       const np = gerberDrillNP(f, copperFlashes());
       for (const o of f.parsed.ops) {
