@@ -124,6 +124,11 @@ input[type=range]{accent-color:var(--accent);width:120px}
 .info{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:12px;margin:0}
 .info dt{color:var(--muted)} .info dd{margin:0;font-variant-numeric:tabular-nums}
 main{flex:1;position:relative;min-width:0}
+main:fullscreen{background:var(--bg)}
+main:-webkit-full-screen{background:var(--bg);width:100%;height:100%}
+/* Full-screen fallback (browsers without the Fullscreen API, e.g. iPhone Safari): hide the side panel */
+body.fsfake aside{display:none}
+#fsBtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block}
 #cmpView{position:absolute;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column}
 #cmpView[hidden]{display:none}
 .cmp-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
@@ -342,6 +347,7 @@ kbd{display:inline-block;min-width:18px;text-align:center;padding:1px 5px;border
       <button id="xrayBtn" aria-pressed="false" title="See-through board (X-ray)">X-ray</button>
       <button id="measBtn" aria-pressed="false" title="Measure distance (M)">Measure</button>
       <button id="pngBtn" title="Save image">PNG</button>
+      <button id="fsBtn" title="Full screen (U)" aria-pressed="false" aria-label="Full screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path id="fsIcon" d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
       <button id="helpBtn" title="Keyboard shortcuts (?)" aria-expanded="false" aria-controls="help">?</button>
     </div>
     <div id="mlabel"></div>
@@ -359,6 +365,7 @@ kbd{display:inline-block;min-width:18px;text-align:center;padding:1px 5px;border
         <dt><kbd>I</kbd></dt><dd>Angled 3D view</dd>
         <dt><kbd>F</kbd></dt><dd>Flip the board (3D)</dd>
         <dt><kbd>X</kbd></dt><dd>X-ray on/off</dd>
+        <dt><kbd>U</kbd></dt><dd>Full screen on/off</dd>
         <dt><kbd>M</kbd></dt><dd>Measure on/off</dd>
         <dt><kbd>Alt</kbd></dt><dd>Measure without snapping</dd>
         <dt><kbd>N</kbd> <kbd>P</kbd></dt><dd>Next / previous fab check place</dd>
@@ -3112,6 +3119,38 @@ document.getElementById('fabChipX').onclick = () => setFabSel(null);
 /* =====================================================================
    Keyboard help
    ===================================================================== */
+/* =====================================================================
+   Full screen: the view area (board, toolbar, chips, compare view) fills the screen; the side panel is hidden.
+   Browsers without the Fullscreen API on elements (iPhone Safari) get the same layout inside the window.
+   ===================================================================== */
+const mainEl = document.querySelector('main'), fsBtn = document.getElementById('fsBtn');
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+const fsApi = !!(mainEl.requestFullscreen || mainEl.webkitRequestFullscreen);
+const isFull = () => !!fsEl() || document.body.classList.contains('fsfake');
+function syncFs() {
+  const on = isFull();
+  fsBtn.setAttribute('aria-pressed', on);
+  fsBtn.title = on ? 'Exit full screen (U or Esc)' : 'Full screen (U)';
+  fsBtn.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
+  document.getElementById('fsIcon').setAttribute('d', on
+    ? 'M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5'
+    : 'M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10');
+  resize(); if (typeof cmp !== 'undefined' && cmp.on) requestAnimationFrame(cmpDraw);
+}
+function toggleFullscreen() {
+  if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  if (document.body.classList.contains('fsfake')) { document.body.classList.remove('fsfake'); syncFs(); return; }
+  const fake = () => { document.body.classList.add('fsfake'); syncFs(); };
+  if (!fsApi) return fake();
+  try {
+    const r = (mainEl.requestFullscreen || mainEl.webkitRequestFullscreen).call(mainEl, { navigationUI: 'hide' });
+    if (r?.catch) r.catch(fake);   // refused (e.g. inside a frame without allowfullscreen): use the in-window layout
+  } catch { fake(); }
+}
+fsBtn.onclick = toggleFullscreen;
+document.addEventListener('fullscreenchange', syncFs);
+document.addEventListener('webkitfullscreenchange', syncFs);
+
 const helpEl = document.getElementById('help'), helpBtn = document.getElementById('helpBtn');
 function toggleHelp(on = helpEl.hidden) { helpEl.hidden = !on; helpBtn.setAttribute('aria-expanded', on); helpBtn.setAttribute('aria-pressed', on); }
 helpBtn.onclick = () => toggleHelp();
@@ -4725,10 +4764,12 @@ addEventListener('keydown', e => {
   else if (k === 'i') view('iso');
   else if (k === 'f' && !state.is2D) view('flip');
   else if (k === 'x') document.getElementById('xrayBtn').click();
+  else if (k === 'u') toggleFullscreen();
   else if (k === '?' || (k === '/' && e.shiftKey)) toggleHelp();
   else if ((k === 'n' || k === 'p') && fabSel) stepFab(k === 'n' ? 1 : -1);
   else if (k === 'Escape') {
     if (!helpEl.hidden) { toggleHelp(false); return; }
+    if (document.body.classList.contains('fsfake')) { toggleFullscreen(); return; }
     if (fabSel && !state.meas.pts.length) { setFabSel(null); return; }
     state.meas.pts = []; state.meas.hover = null; updateMeasureHelpers();
     if (state.net) setNet(null);

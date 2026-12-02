@@ -34,6 +34,7 @@ No installation, no build step and no server. Files are processed locally in you
 - **View buttons**: Top and Bottom in both modes; Iso (angled view) and Flip in 3D. The current view is underlined. Top and Bottom always show the board's own top and bottom side, also after Flip.
 - **Sharp close-ups**: when you zoom in and stop moving, the part of the board on screen is redrawn at screen resolution (up to 300 pixels per mm), so pads, tracks and text stay crisp however close you get. The copper edges keep the same raised look in the overview and the close-up.
 - **Closest zoom** is limited (4 mm of board across the view by default, adjustable in Appearance). In 3D the view turns and zooms around the point of the board you are looking at, so zooming in stops at the board surface instead of passing through it.
+- **Full screen**: the ⛶ button in the toolbar (or **U**) fills the screen with the 2D or 3D view and hides the side panel; the toolbar, measuring, net and fab-check labels stay available. **Esc** or the button again leaves it. Browsers that cannot put part of a page in full screen (iPhone Safari) hide the side panel inside the window instead.
 - **X-ray**: makes the board material see-through while copper, mask and silkscreen stay solid, so the other side, inner layers and plated holes show through.
 - **Exploded view**: pulls copper, mask, silkscreen, paste and inner layers apart into a stack.
 - **Cross-section**: cuts the board along X or Y at a position you choose.
@@ -240,6 +241,7 @@ Non-Gerber files inside a zip (PDF, images, `.gbrjob`, reports, etc.) are skippe
 | **I** | Angled 3D view |
 | **F** | Flip the board (3D) |
 | **X** | X-ray on/off |
+| **U** | Full screen on/off |
 | **M** | Measure on/off |
 | **N** / **P** | Next / previous fab-check place |
 | **Alt** (while measuring) | Place a point without snapping |
@@ -248,7 +250,7 @@ Non-Gerber files inside a zip (PDF, images, `.gbrjob`, reports, etc.) are skippe
 
 Click a pad or track to highlight its net (files with net names).
 
-Toolbar: **2D | 3D**, **Style** (Layers / Realistic), **Iso**, **Top**, **Bottom**, **Flip**, **X-ray**, **Measure**, **PNG**, **?** (shortcuts).
+Toolbar: **2D | 3D**, **Style** (Layers / Realistic), **Iso**, **Top**, **Bottom**, **Flip**, **X-ray**, **Measure**, **PNG**, **Full screen**, **?** (shortcuts).
 
 ## Limitations
 
