@@ -1448,17 +1448,37 @@ function animate(t) {
 // The point the 3D view orbits and zooms around is kept on the board surface facing the camera, moved along the
 // line of sight (so the picture does not jump). Otherwise it can end up inside or under the board, and zooming in
 // then flies the camera through the copper until the screen is empty; on the surface, zoom stops at the limit.
-const ktInv = new THREE.Matrix4(), ktC = new THREE.Vector3(), ktT = new THREE.Vector3();
+// The surface point is used only where the line of sight meets the board itself. Seen edge-on, the line meets the
+// board's plane far beyond the board; an orbit point out there makes panning (whose speed grows with the distance
+// to it) and zooming wildly fast. Then the orbit point goes to the spot on the line of sight nearest the board.
+const ktInv = new THREE.Matrix4(), ktC = new THREE.Vector3(), ktT = new THREE.Vector3(), ktD = new THREE.Vector3();
 function keepTargetOnSurface(g) {
-  if (state.is2D) return;
+  if (state.is2D || !built) return;
   g.updateMatrixWorld(); ktInv.copy(g.matrixWorld).invert();
   ktC.copy(cam.position).applyMatrix4(ktInv); ktT.copy(controls.target).applyMatrix4(ktInv);
-  const zs = ktC.z >= 0 ? g.userData.surf.top : g.userData.surf.bot, dz = ktT.z - ktC.z;
-  if (Math.abs(dz) < 1e-6 || Math.abs(ktT.z - zs) < 1e-4) return;
-  const k = (zs - ktC.z) / dz;
-  if (k <= 0 || !isFinite(k)) return;                 // surface behind the camera: leave as is
-  ktT.sub(ktC).multiplyScalar(k).add(ktC);
-  if (ktT.distanceTo(ktC) < controls.minDistance) return;
+  ktD.copy(ktT).sub(ktC); const len = ktD.length(); if (len < 1e-9) return; ktD.divideScalar(len);
+  const zs = ktC.z >= 0 ? g.userData.surf.top : g.userData.surf.bot;
+  const hx = built.W / 2, hy = built.H / 2, m = 0.05 * Math.max(built.W, built.H) + 1;
+  const onBoard = p => Math.abs(p.x) <= hx + m && Math.abs(p.y) <= hy + m;
+  const R = Math.hypot(hx, hy) + m + Math.max(Math.abs(g.userData.surf.top), Math.abs(g.userData.surf.bot));
+  let t = null;
+  if (Math.abs(ktD.z) > 1e-9) {
+    const k = (zs - ktC.z) / ktD.z;
+    if (k > 0 && isFinite(k)) {
+      const px = ktC.x + ktD.x * k, py = ktC.y + ktD.y * k;
+      if (onBoard({ x: px, y: py })) t = k;
+    }
+  }
+  if (t == null) {
+    // Line of sight misses the board: only step in when the orbit point has drifted away from the board
+    if (ktT.length() <= R) return;
+    const tc = -ktC.dot(ktD);                         // nearest point to the board centre (local origin)
+    if (tc <= 0) return;                              // board behind the camera
+    t = tc;
+  }
+  t = Math.max(t, controls.minDistance);
+  if (Math.abs(t - len) < 1e-4 * Math.max(1, len)) return;
+  ktT.copy(ktC).addScaledVector(ktD, t);
   controls.target.copy(ktT.applyMatrix4(g.matrixWorld));
 }
 // Depth precision falls with the square of the viewing distance, so fixed near/far planes (0.1 to 5000 mm)
