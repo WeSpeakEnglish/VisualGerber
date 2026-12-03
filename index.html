@@ -723,7 +723,7 @@ function arcPoints(cx, cy, r, a0, a1, segLen = 0.15) {
    ===================================================================== */
 function parseExcellon(text, name) {
   let unit = 25.4, zeros = 'LZ', fi = 2, fd = 4, fmtSet = false, zerosSet = false, plated = /npth|non.?plated|unplated/i.test(name) ? false : true;
-  const tools = {}, toolPlated = {}; let cur = null, x = 0, y = 0, route = false, down = false;
+  const tools = {}, toolPlated = {}; let cur = null, x = 0, y = 0, route = false, down = false, inHeader = false;
   const holes = [];
   const pnum = (s) => {
     if (s.includes('.')) return parseFloat(s) * unit;
@@ -767,9 +767,11 @@ function parseExcellon(text, name) {
       continue;
     }
     const td = line.match(/^T(\d+)(?:[FSBHZ][\d.]*)*C([\d.]+)/);
-    if (td) { tools[+td[1]] = parseFloat(td[2]) * unit; toolPlated[+td[1]] = plated; if (/[XY]/.test(line.slice(td[0].length))) {} else continue; }
+    // Outside an M48 header (headerless files), a tool definition line also selects that tool
+    if (td) { tools[+td[1]] = parseFloat(td[2]) * unit; toolPlated[+td[1]] = plated; if (!inHeader) cur = +td[1]; if (/[XY]/.test(line.slice(td[0].length))) {} else continue; }
     const ts = line.match(/^T(\d+)$/); if (ts) { cur = +ts[1] || null; continue; }
     if (/^(M48|M95|%|G90|G05|M30|M00|FMAT|ICI|M47|G93|VER|DETECT|ATC|OFF)/.test(line) && !/[XY][+-]?\d/.test(line)) {
+      if (line.startsWith('M48')) inHeader = true; else if (line.startsWith('%') || line.startsWith('M95')) inHeader = false;
       if (line.startsWith('G05')) route = false;
       continue;
     }
@@ -989,7 +991,10 @@ const TYPES = {
 function detectType(name, text) {
   const n = name.toLowerCase();
   const head = text.slice(0, 4000);
-  const isExcellon = /^\s*(;[^\n]*\n\s*)*M48/m.test(head) || (/^\s*(METRIC|INCH)/m.test(head) && /^T\d+.*C[\d.]+/m.test(head));
+  const isExcellon = /^\s*(;[^\n]*\n\s*)*M48/m.test(head) || (/^\s*(METRIC|INCH)/m.test(head) && /^T\d+.*C[\d.]+/m.test(head))
+    // Headerless Excellon (old Protel / Altium NC drill .TXT): no M48 or unit line, just "%", then tool lines like
+    // T1C0.0118F200S100 that define and select the tool, followed by bare X..Y.. coordinates
+    || (!/%FS|%MO|G04|%AD|%LP|%IP/.test(head) && /^\s*T\d+(?:[FSBHZ][\d.]*)*C\d*\.?\d+/m.test(head) && /^\s*X[+-]?[\d.]+\s*Y[+-]?[\d.]+\s*$/m.test(head));
   // A file that also lists plated tools (Altium's ;TYPE=PLATED / ;TYPE=NON_PLATED sections) is a mixed drill file
   if (isExcellon) return /npth|non.?plated|unplated/i.test(n) || (/TYPE=NON_PLATED/i.test(head) && !/TYPE=PLATED/i.test(head)) ? 'drill-npth' : 'drill';
   const isGerber = /%FS|%MO|G04|%AD/.test(head);
