@@ -22,8 +22,8 @@ No installation, no build step and no server. Files are processed locally in you
    - an ODB++ job as `.tgz`, `.tar`, `.zip` or its folder.
 3. The board opens in **2D**. Switch to **3D** with the toolbar switch (or press **2** / **3**).
 
-> The page loads three.js and JSZip from public CDNs, so an internet connection is needed when it opens.
-> After that, all processing happens offline in the browser.
+> The page is fully self-contained: three.js and JSZip are bundled inside `index.html`,
+> so it works with no internet connection, also when opened straight from disk.
 
 ## Features
 
@@ -272,11 +272,14 @@ Toolbar: **2D | 3D**, **Style** (Layers / Realistic), **Iso**, **Top**, **Bottom
 
 ## Third-party libraries
 
-These are loaded at runtime from public CDNs:
+These are bundled inside `index.html`, so no network access is needed:
 
 - [three.js](https://threejs.org/) r160, MIT License
-- [JSZip](https://stuk.github.io/jszip/) 3.10.1, MIT License (dual-licensed MIT / GPLv3)
+- [JSZip](https://stuk.github.io/jszip/) 3.10.1, MIT License (dual-licensed MIT / GPLv3, used under MIT)
+- [pako](https://github.com/nodeca/pako) (inside JSZip), MIT License; based on zlib (zlib License)
+
+Their full license texts are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 ## License
 
-Released under the MIT License. See [LICENSE](LICENSE).
+Released under the MIT License. See [LICENSE](LICENSE). Bundled third-party libraries keep their own licenses (see above).
