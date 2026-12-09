@@ -31894,11 +31894,16 @@ function bwLayers() {
   }
   built.inners.forEach((r, i) => add("inner" + (i + 1), `Inner copper ${i + 1}`, null, r.f.parsed.ops || [], copperHoles));
   for (const t of types.slice(2)) add(t, TYPES[t].label, t.split("-")[0], opsOf(t));
-  add("outline", "Outline (lines)", null, opsOf("outline"));
-  if (built.outer) add("board", "Board shape (filled)", null, [], (ctx) => {
+  add("outline", "Outline layer (as drawn)", null, opsOf("outline"));
+  if (built.outer) add("contour", "Board contour", null, [], (ctx) => {
+    const ws = opsOf("outline").filter((o) => (o.t === "line" || o.t === "arc") && o.dark).map((o) => apSize(o.ap) * opScale(o)).filter((w2) => w2 > 0).sort((a, b) => a - b);
+    const px2 = 1 / ctx.getTransform().a, w = Math.max(ws.length ? ws[ws.length >> 1] : 0.1, 2 * px2);
+    ctx.lineWidth = w;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
     ctx.beginPath();
     for (const poly of [built.outer, ...built.cutouts]) poly.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])), ctx.closePath();
-    ctx.fill("evenodd");
+    ctx.stroke();
   });
   if (holes.length) add("drill", "Drill holes", null, [], (ctx) => {
     for (const h of holes) holePath(ctx, h, h.d);

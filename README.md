@@ -101,7 +101,7 @@ Click **Compare…** with a board loaded and pick another version of it: Gerbers
 
 - **PNG** image of the current view.
 - **B/W bitmap (PNG)…**: chosen layers as black-and-white images at exact scale (1:1), for toner transfer, photoresist film, laser engraving or CNC programs that work from images. This is not a replacement for Gerbers when ordering boards from a fab.
-  - **Layers**: top and bottom copper, inner copper, solder mask, silkscreen, paste (for stencils), the outline as lines, the board shape filled, and the drill holes. Each layer is saved as its own file (several files come in a `.zip`), or all selected layers in one image.
+  - **Layers**: top and bottom copper, inner copper, solder mask, silkscreen, paste (for stencils), the outline layer as drawn, the board contour (the board edge and cutouts as a line, without drawing frames or text; the line is as wide as in the outline file) and the drill holes. Each layer is saved as its own file (several files come in a `.zip`), or all selected layers in one image.
   - **Resolution**: 600, 1000, 1200 or 2400 DPI. The DPI is stored in the file, so it prints at 1:1 without scaling.
   - **Holes in copper**: open (white, as drilled), a small centre mark for hand drilling, or not shown.
   - **Mirror** top-side, bottom-side or all layers (e.g. top layers for toner transfer), **Invert** (white layers on black) and a **margin** around the board.
