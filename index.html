@@ -270,6 +270,19 @@ kbd{display:inline-block;min-width:18px;text-align:center;padding:1px 5px;border
 #busy{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:var(--bg);
   padding:6px 12px;border-radius:20px;font-size:12px;display:none}
 #busy.on{display:block}
+#bwDlg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:30}
+.bw-card{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.3);
+  padding:14px 16px 16px;width:min(430px,94vw);max-height:92vh;overflow:auto}
+.bw-card .sec{margin:12px 0 4px}
+.bw-card > p{margin:0 0 4px;line-height:1.45}
+.bw-layers{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px}
+.bw-layers label,.bw-chk{display:flex;align-items:center;gap:6px;cursor:pointer}
+.bw-layers input,.bw-chk input{accent-color:var(--accent);margin:0}
+.bw-chk{margin:6px 0 0}
+.bw-card .row{margin:5px 0}
+.bw-card .row select{min-width:170px}
+#bwSize{margin:10px 0 0;font-variant-numeric:tabular-nums}
+.bw-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
 @media (max-width:760px){
   #app{flex-direction:column-reverse}
   aside{width:100%;height:44vh;border-right:0;border-top:1px solid var(--line)}
@@ -346,6 +359,7 @@ kbd{display:inline-block;min-width:18px;text-align:center;padding:1px 5px;border
         <button id="pngBtn2" class="small" title="Save the current view as an image">PNG image</button>
         <button id="glbBtn" class="small" title="3D model with colors and textures">GLB model</button>
         <button id="stlBtn" class="small" title="Geometry only, in mm">STL mesh</button>
+        <button id="bwBtn" class="small" title="Black-and-white image of chosen layers at exact scale (1:1), for toner transfer, photoresist film, laser or CNC from images">B/W bitmap (PNG)…</button>
         <button id="stepBtn" class="small" title="Solid model for CAD (AP214, mm): board with true round holes, cutouts and slots, plus parts as named boxes">STEP model</button>
       </div>
 
@@ -445,6 +459,27 @@ kbd{display:inline-block;min-width:18px;text-align:center;padding:1px 5px;border
   </main>
 </div>
 <div id="drop">Drop Gerber files or .zip</div>
+<div id="bwDlg" hidden role="dialog" aria-modal="true" aria-labelledby="bwTitle">
+  <div class="bw-card">
+    <div class="help-h"><b id="bwTitle">B/W bitmap (PNG)</b><button id="bwX" aria-label="Close">×</button></div>
+    <p class="muted">Black-and-white image at exact scale (1:1), for toner transfer, photoresist film, laser or CNC from images. Not a replacement for Gerbers when ordering boards.</p>
+    <div class="sec">Layers</div>
+    <div id="bwLayers" class="bw-layers"></div>
+    <label class="bw-chk"><input type="checkbox" id="bwCombine"> All selected layers in one image</label>
+    <div class="sec">Image</div>
+    <div class="row"><label for="bwDpi">Resolution</label>
+      <select id="bwDpi"><option value="600">600 DPI</option><option value="1000">1000 DPI</option><option value="1200">1200 DPI</option><option value="2400">2400 DPI</option></select></div>
+    <div class="row"><label for="bwHoles" title="How drilled holes appear on copper layers">Holes in copper</label>
+      <select id="bwHoles"><option value="open">Open (white)</option><option value="mark">Small centre mark</option><option value="none">Not shown</option></select></div>
+    <div class="row"><label for="bwMirror">Mirror</label>
+      <select id="bwMirror"><option value="none">None</option><option value="top">Top-side layers</option><option value="bottom">Bottom-side layers</option><option value="all">All layers</option></select></div>
+    <div class="row"><label for="bwMargin">Margin around board</label>
+      <span><input type="number" id="bwMargin" min="0" max="50" step="0.5" value="2"> mm</span></div>
+    <label class="bw-chk"><input type="checkbox" id="bwInvert"> Invert (white layers on black)</label>
+    <p id="bwSize" class="muted"></p>
+    <div class="bw-foot"><button id="bwCancel">Cancel</button><button id="bwGo" class="primary">Save PNG</button></div>
+  </div>
+</div>
 
 <!-- three.js r160 (MIT) bundled with the app for offline use -->
 <script type="module">
@@ -31809,6 +31844,284 @@ document.getElementById("glbBtn").onclick = () => {
     busy.textContent = "Rendering\u2026";
   }, { binary: true });
 };
+function exportBaseName() {
+  let base = state.setName || "";
+  if (!base || /^\d+ files$/.test(base)) {
+    const ns = state.files.map((f) => f.name);
+    base = ns[0] || "";
+    for (const n of ns) while (base && !n.startsWith(base)) base = base.slice(0, -1);
+    base = base.replace(/[-_. ]+$/, "");
+  }
+  return (base || "pcb").replace(/\.(zip|tgz|tar\.gz|tar|gz)$/i, "").replace(/[^\w.-]+/g, "_").replace(/^_+|_+$/g, "") || "pcb";
+}
+var BW_STORE = "gv.bwBitmap";
+var bwDlg = document.getElementById("bwDlg");
+var bwOpts = { dpi: 1200, holes: "open", mirror: "none", margin: 2, invert: false, combine: false, sel: null };
+try {
+  Object.assign(bwOpts, JSON.parse(localStorage.getItem(BW_STORE) || "{}"));
+} catch {
+}
+function bwLayers() {
+  if (!built) return [];
+  const out = [], holes = built.holes;
+  const holePath = (ctx, h, d) => {
+    if (h.x2 != null) {
+      ctx.lineWidth = d;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(h.x, h.y);
+      ctx.lineTo(h.x2, h.y2);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, d / 2, 0, TAU);
+      ctx.fill();
+    }
+  };
+  const copperHoles = (ctx) => {
+    if (bwOpts.holes === "none" || !holes.length) return;
+    ctx.globalCompositeOperation = "destination-out";
+    for (const h of holes) holePath(ctx, h, bwOpts.holes === "mark" ? Math.min(0.4, h.d * 0.6) : h.d);
+    ctx.globalCompositeOperation = "source-over";
+  };
+  const add = (key, label, side, ops, after) => {
+    if (ops.length || after) out.push({ key, label, side, ops, after });
+  };
+  const types = ["top-copper", "bottom-copper", "top-mask", "bottom-mask", "top-silk", "bottom-silk", "top-paste", "bottom-paste"];
+  for (const t of types.slice(0, 2)) {
+    const ops = opsOf(t);
+    if (ops.length) add(t, TYPES[t].label, t.split("-")[0], ops, copperHoles);
+  }
+  built.inners.forEach((r, i) => add("inner" + (i + 1), `Inner copper ${i + 1}`, null, r.f.parsed.ops || [], copperHoles));
+  for (const t of types.slice(2)) add(t, TYPES[t].label, t.split("-")[0], opsOf(t));
+  add("outline", "Outline (lines)", null, opsOf("outline"));
+  if (built.outer) add("board", "Board shape (filled)", null, [], (ctx) => {
+    ctx.beginPath();
+    for (const poly of [built.outer, ...built.cutouts]) poly.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])), ctx.closePath();
+    ctx.fill("evenodd");
+  });
+  if (holes.length) add("drill", "Drill holes", null, [], (ctx) => {
+    for (const h of holes) holePath(ctx, h, h.d);
+  });
+  return out;
+}
+function bwGrid(margin, dpi) {
+  const b = built.b, s = dpi / 25.4;
+  return { s, minX: b[0] - margin, maxY: b[3] + margin, W: Math.max(1, Math.ceil((b[2] - b[0] + 2 * margin) * s)), H: Math.max(1, Math.ceil((b[3] - b[1] + 2 * margin) * s)) };
+}
+function bwReadForm() {
+  const sel = [...document.querySelectorAll("#bwLayers input:checked")].map((i) => i.value);
+  const m = parseFloat(document.getElementById("bwMargin").value);
+  Object.assign(bwOpts, {
+    dpi: +document.getElementById("bwDpi").value,
+    holes: document.getElementById("bwHoles").value,
+    mirror: document.getElementById("bwMirror").value,
+    margin: isFinite(m) ? Math.max(0, Math.min(50, m)) : 2,
+    invert: document.getElementById("bwInvert").checked,
+    combine: document.getElementById("bwCombine").checked,
+    sel
+  });
+  try {
+    localStorage.setItem(BW_STORE, JSON.stringify(bwOpts));
+  } catch {
+  }
+}
+function bwUpdateInfo() {
+  bwReadForm();
+  const g = bwGrid(bwOpts.margin, bwOpts.dpi), n = bwOpts.sel.length, mp = g.W * g.H / 1e6;
+  const files = n === 0 ? "Choose at least one layer." : bwOpts.combine || n === 1 ? "1 PNG file." : `${n} PNG files in a .zip.`;
+  document.getElementById("bwSize").textContent = `${g.W} \xD7 ${g.H} px (${(g.W / g.s).toFixed(1)} \xD7 ${(g.H / g.s).toFixed(1)} mm) \xB7 ${files}` + (mp > 400 ? " Large image: this can take a minute." : "");
+  document.getElementById("bwGo").disabled = n === 0;
+}
+function openBW() {
+  if (!built) {
+    showToast("Load a board first.", "OK", () => {
+    });
+    return;
+  }
+  const layers = bwLayers(), el = document.getElementById("bwLayers");
+  const keys = layers.map((L2) => L2.key);
+  let sel = (bwOpts.sel || []).filter((k) => keys.includes(k));
+  if (!sel.length) sel = keys.filter((k) => k === "top-copper" || k === "bottom-copper").slice(0, 2);
+  if (!sel.length && keys.length) sel = [keys[0]];
+  el.innerHTML = "";
+  for (const L2 of layers) {
+    const lab = document.createElement("label"), cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.value = L2.key;
+    cb.checked = sel.includes(L2.key);
+    lab.append(cb, " " + L2.label);
+    el.append(lab);
+  }
+  document.getElementById("bwDpi").value = String(bwOpts.dpi);
+  if (!document.getElementById("bwDpi").value) document.getElementById("bwDpi").value = "1200";
+  document.getElementById("bwHoles").value = bwOpts.holes;
+  document.getElementById("bwMirror").value = bwOpts.mirror;
+  document.getElementById("bwMargin").value = bwOpts.margin;
+  document.getElementById("bwInvert").checked = !!bwOpts.invert;
+  document.getElementById("bwCombine").checked = !!bwOpts.combine;
+  bwDlg.hidden = false;
+  bwUpdateInfo();
+  document.getElementById("bwGo").focus();
+}
+var closeBW = () => {
+  bwDlg.hidden = true;
+};
+bwDlg.addEventListener("input", bwUpdateInfo);
+bwDlg.addEventListener("change", bwUpdateInfo);
+bwDlg.addEventListener("mousedown", (e) => {
+  if (e.target === bwDlg) closeBW();
+});
+document.getElementById("bwX").onclick = document.getElementById("bwCancel").onclick = closeBW;
+document.getElementById("bwBtn").onclick = openBW;
+addEventListener("keydown", (e) => {
+  if (bwDlg.hidden) return;
+  e.stopImmediatePropagation();
+  if (e.key === "Escape") closeBW();
+  else if (e.key === "Enter" && !/^(BUTTON|SELECT)$/.test(e.target.tagName)) document.getElementById("bwGo").click();
+}, true);
+var CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function pngChunk(type, data) {
+  const out = new Uint8Array(12 + data.length), dv = new DataView(out.buffer);
+  dv.setUint32(0, data.length);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  out.set(data, 8);
+  let c = 4294967295;
+  for (let i = 4; i < 8 + data.length; i++) c = CRC_TABLE[(c ^ out[i]) & 255] ^ c >>> 8;
+  dv.setUint32(8 + data.length, (c ^ 4294967295) >>> 0);
+  return out;
+}
+async function png1bit(W, H, dpi, comment, feed) {
+  const cs = new CompressionStream("deflate"), wr = cs.writable.getWriter();
+  const zP = new Response(cs.readable).arrayBuffer();
+  await feed((block) => wr.write(block));
+  await wr.close();
+  const z = new Uint8Array(await zP);
+  const ihdr = new Uint8Array(13), dv = new DataView(ihdr.buffer);
+  dv.setUint32(0, W);
+  dv.setUint32(4, H);
+  ihdr[8] = 1;
+  ihdr[9] = 0;
+  const ppm = Math.round(dpi / 0.0254), phys = new Uint8Array(9), pv = new DataView(phys.buffer);
+  pv.setUint32(0, ppm);
+  pv.setUint32(4, ppm);
+  phys[8] = 1;
+  const txt = (s) => new TextEncoder().encode(s);
+  const parts = [
+    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk("IHDR", ihdr),
+    pngChunk("pHYs", phys),
+    pngChunk("tEXt", txt("Software\0Visual Gerber")),
+    pngChunk("tEXt", txt("Comment\0" + comment.replace(/[^\x20-\x7e]/g, "")))
+  ];
+  for (let i = 0; i < z.length; i += 1 << 20) parts.push(pngChunk("IDAT", z.subarray(i, i + (1 << 20))));
+  parts.push(pngChunk("IEND", new Uint8Array(0)));
+  return new Blob(parts, { type: "image/png" });
+}
+async function bwRender(Ls, mirror, progress) {
+  const { dpi, margin, invert } = bwOpts, g = bwGrid(margin, dpi), { W, H, s } = g;
+  const tw = Math.min(W, 4096), th = Math.min(H, Math.max(32, Math.floor(4e6 / tw)));
+  const cv = makeCanvas(tw, th), ctx = cv.getContext("2d", { willReadFrequently: true });
+  const bpr = Math.ceil(W / 8), mask = new Uint8Array(W * th);
+  const inY = (b, y0, y1) => b[3] >= y0 && b[1] <= y1, inX = (b, x0, x1) => b[2] >= x0 && b[0] <= x1;
+  const comment = `${Ls.map((L2) => L2.label).join(" + ")}, ${dpi} DPI${mirror ? ", mirrored" : ""}${invert ? ", inverted" : ""}`;
+  return png1bit(W, H, dpi, comment, async (write) => {
+    for (let ty = 0; ty < H; ty += th) {
+      const rows = Math.min(th, H - ty), my = 0.1;
+      const yTop = g.maxY - ty / s, yBot = g.maxY - (ty + rows) / s;
+      const strip = Ls.map((L2) => L2.ops.filter((o) => inY(cullBox(o), yBot - my, yTop + my)));
+      mask.fill(0, 0, W * rows);
+      for (let tx = 0; tx < W; tx += tw) {
+        const cols = Math.min(tw, W - tx), v = { s, minX: g.minX + tx / s, maxY: yTop };
+        const xL = v.minX - my, xR = v.minX + cols / s + my;
+        for (let li = 0; li < Ls.length; li++) {
+          const L2 = Ls[li], ops = strip[li].filter((o) => inX(cullBox(o), xL, xR));
+          if (!ops.length && !L2.after) continue;
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalCompositeOperation = "source-over";
+          ctx.clearRect(0, 0, tw, th);
+          if (ops.length) renderOps(ctx, ops, v);
+          if (L2.after) {
+            ctx.setTransform(s, 0, 0, -s, -v.minX * s, v.maxY * s);
+            ctx.fillStyle = ctx.strokeStyle = "#fff";
+            ctx.globalCompositeOperation = "source-over";
+            L2.after(ctx);
+          }
+          const d = ctx.getImageData(0, 0, cols, rows).data;
+          for (let y = 0; y < rows; y++) {
+            const mo = y * W + tx, so = y * cols;
+            for (let x = 0; x < cols; x++) if (d[(so + x) * 4 + 3] > 127) mask[mo + x] = 1;
+          }
+        }
+      }
+      const blk = new Uint8Array(rows * (bpr + 1));
+      for (let y = 0; y < rows; y++) {
+        const o = y * (bpr + 1), mo = y * W;
+        for (let bx = 0; bx < bpr; bx++) {
+          let byte = 0;
+          for (let k = 0; k < 8; k++) {
+            const x = bx * 8 + k;
+            const white = x < W ? mask[mo + (mirror ? W - 1 - x : x)] ? invert : !invert : true;
+            if (white) byte |= 128 >> k;
+          }
+          blk[o + 1 + bx] = byte;
+        }
+      }
+      await write(blk);
+      progress((ty + rows) / H);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  });
+}
+document.getElementById("bwGo").onclick = async () => {
+  bwReadForm();
+  if (!bwOpts.sel.length || !built) return;
+  if (typeof CompressionStream === "undefined") {
+    alert("This browser cannot write PNG files here (no CompressionStream). Use a recent Chrome, Edge, Firefox or Safari.");
+    return;
+  }
+  const all = bwLayers(), Ls = all.filter((L2) => bwOpts.sel.includes(L2.key));
+  const mir = (L2) => bwOpts.mirror === "all" || bwOpts.mirror !== "none" && L2.side === bwOpts.mirror;
+  const jobs = bwOpts.combine ? [{ Ls, key: Ls.map((L2) => L2.key).join("+"), mirror: bwOpts.mirror === "all" || Ls.some((L2) => L2.side) && Ls.every((L2) => !L2.side || mir(L2)) && bwOpts.mirror !== "none" }] : Ls.map((L2) => ({ Ls: [L2], key: L2.key, mirror: mir(L2) }));
+  const base = exportBaseName(), dpi = bwOpts.dpi;
+  const fname = (j) => `${base}-${j.Ls.length > 2 ? "combined" : j.key.replace("+", "_")}-${dpi}dpi${j.mirror ? "-mirrored" : ""}${bwOpts.invert ? "-inverted" : ""}.png`;
+  closeBW();
+  busy.classList.add("on");
+  try {
+    const out = [];
+    for (let i = 0; i < jobs.length; i++) {
+      const j = jobs[i], what = j.Ls.length > 1 ? "combined layers" : j.Ls[0].label.toLowerCase();
+      const blob = await bwRender(j.Ls, j.mirror, (f) => {
+        busy.textContent = `Bitmap ${jobs.length > 1 ? `${i + 1}/${jobs.length} ` : ""}\xB7 ${what} \xB7 ${Math.round(f * 100)}%`;
+      });
+      out.push({ name: fname(j), blob });
+    }
+    if (out.length === 1) download(out[0].blob, out[0].name);
+    else {
+      busy.textContent = "Packing zip\u2026";
+      const zip = new JSZip();
+      for (const o of out) zip.file(o.name, o.blob);
+      download(await zip.generateAsync({ type: "blob", compression: "STORE" }), `${base}-bitmaps-${dpi}dpi.zip`);
+    }
+    const g = bwGrid(bwOpts.margin, dpi);
+    showToast(`Saved ${out.length === 1 ? out[0].name : out.length + " bitmaps"} \u2014 ${g.W} \xD7 ${g.H} px at ${dpi} DPI, prints at 1:1`, "OK", () => {
+    }, 8e3);
+  } catch (e) {
+    console.error(e);
+    alert("Bitmap export failed: " + (e.message || e));
+  } finally {
+    busy.classList.remove("on");
+    busy.textContent = "Rendering\u2026";
+  }
+};
 document.getElementById("stlBtn").onclick = () => {
   const root = exportRoot(true);
   if (!root) return;
@@ -32004,14 +32317,7 @@ document.getElementById("stepBtn").onclick = () => {
           color: compColor(c)
         };
       }) : [];
-      let base = state.setName || "";
-      if (!base || /^\d+ files$/.test(base)) {
-        const ns = state.files.map((f) => f.name);
-        base = ns[0] || "";
-        for (const n of ns) while (base && !n.startsWith(base)) base = base.slice(0, -1);
-        base = base.replace(/[-_. ]+$/, "");
-      }
-      const name = (base || "pcb").replace(/\.(zip|tgz|tar\.gz|tar|gz)$/i, "").replace(/[^\w.-]+/g, "_").replace(/^_+|_+$/g, "") || "pcb";
+      const name = exportBaseName();
       const mask = RCOL("top-mask");
       const txt = buildStepFile({ name, parts, board: { outer: built.outer, inner: [...built.cutouts, ...slots], circles, z0: 0, z1: t, color: /^#[0-9a-f]{6}$/i.test(mask) ? mask : "#1d5a2c" } });
       download(new Blob([txt], { type: "model/step" }), name + ".step");

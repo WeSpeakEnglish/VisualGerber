@@ -4,7 +4,7 @@
 
 A single-file, browser-based 2D and 3D viewer for PCB Gerber, Excellon drill, pick-and-place and ODB++ files,
 including old EAGLE RS-274D sets with a `.WHL` aperture file and PADS-style sets whose files have no extension. It can also compare two versions of a board and show what changed,
-and export the board as a STEP solid for mechanical CAD.
+and export the board as a STEP solid for mechanical CAD or as black-and-white bitmaps at exact scale for making boards at home.
 Open `index.html` in a browser, drop in your fabrication files (loose or zipped),
 and inspect the board as flat layers or as a 3D model with solder mask, surface finish, silkscreen, inner layers, drilled holes and components.
 
@@ -100,6 +100,12 @@ Click **Compare…** with a board loaded and pick another version of it: Gerbers
 ### Export
 
 - **PNG** image of the current view.
+- **B/W bitmap (PNG)…**: chosen layers as black-and-white images at exact scale (1:1), for toner transfer, photoresist film, laser engraving or CNC programs that work from images. This is not a replacement for Gerbers when ordering boards from a fab.
+  - **Layers**: top and bottom copper, inner copper, solder mask, silkscreen, paste (for stencils), the outline as lines, the board shape filled, and the drill holes. Each layer is saved as its own file (several files come in a `.zip`), or all selected layers in one image.
+  - **Resolution**: 600, 1000, 1200 or 2400 DPI. The DPI is stored in the file, so it prints at 1:1 without scaling.
+  - **Holes in copper**: open (white, as drilled), a small centre mark for hand drilling, or not shown.
+  - **Mirror** top-side, bottom-side or all layers (e.g. top layers for toner transfer), **Invert** (white layers on black) and a **margin** around the board.
+  - The image is 1-bit (black and white only), drawn from the Gerber geometry, not from the screen. Large boards are drawn in tiles, so 2400 DPI works for big boards too.
 - **GLB** 3D model with colors and textures, in real-world scale.
 - **STL** mesh of the board, plated holes and components, in mm.
 - **STEP** solid model for mechanical CAD (AP214, in mm), opened as real solids rather than a mesh:
@@ -250,6 +256,8 @@ Non-Gerber files inside a zip (PDF, images, `.gbrjob`, reports, etc.) are skippe
 
 Click a pad or track to highlight its net (files with net names).
 
+Export (side panel): **PNG image**, **GLB model**, **STL mesh**, **B/W bitmap (PNG)…**, **STEP model**.
+
 Toolbar: **2D | 3D**, **Style** (Layers / Realistic), **Iso**, **Top**, **Bottom**, **Flip**, **X-ray**, **Measure**, **PNG**, **Full screen**, **?** (shortcuts).
 
 ## Limitations
@@ -264,6 +272,7 @@ Toolbar: **2D | 3D**, **Style** (Layers / Realistic), **Iso**, **Top**, **Bottom
 - **Copper weight** only changes how the copper looks and the fab-check note. The board thickness, cross-section and STL / STEP exports do not change with it.
 - **Graphics**: laptops with two GPUs often run the browser on the integrated one. If edges look rough or flicker, set the browser to *High performance* in Windows Settings → System → Display → Graphics, and restart it.
 - **Components are approximate**: parts are simple boxes sized from the package name, not real 3D models. Pin headers and connectors are drawn as their low plastic body.
+- **B/W bitmap**: edges are rounded to the nearest pixel (about 21 µm at 1200 DPI), so features thinner than one pixel can vanish. Use a higher DPI for very fine detail. Paste layers are exported as drawn, with no aperture reduction for stencils.
 - **STEP export** is a mechanical model: the board body and component boxes only, without copper, solder mask or silkscreen. Holes that are drawn flat instead of cut (see *Holes that cannot be cut*) are left out of the solid, and the notice after saving says how many. Plated half-holes are cut as notches but carry no plating. Arcs in the outline are written as short straight segments.
 - **Nested zips**: a zip inside a zip is not opened (it is listed with a note). Extract it first. A `.tgz` inside a zip is opened.
 - **ODB++**: blind and buried drill spans are drawn as through-holes, barcodes are skipped, and thermals with other than four spokes are drawn as plain rings. Components are boxes from the package outline, not 3D models.
