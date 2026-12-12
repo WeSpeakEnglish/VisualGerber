@@ -1,4 +1,4 @@
-# Visual Gerber Is A Gerber 3D Viewer
+# VisualGerber Is A Gerber 3D Viewer
 
 <img width="800" height="411" alt="gerber3d" src="https://github.com/user-attachments/assets/fc502526-2061-4b00-8f48-8becb95ae9f2" />
 
