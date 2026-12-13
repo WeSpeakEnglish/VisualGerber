@@ -1,0 +1,41 @@
+{
+  "id": "./",
+  "name": "VisualGerber - Gerber 3D Viewer",
+  "short_name": "VisualGerber",
+  "description": "Gerber, Excellon, pick-and-place and ODB++ PCB viewer with 2D/3D views, fab checks and STEP export. Files are processed locally and never uploaded.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#111111",
+  "theme_color": "#111111",
+  "categories": [
+    "design",
+    "developer",
+    "developer tools",
+    "development",
+    "education",
+    "productivity",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
