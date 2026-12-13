@@ -32,6 +32,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Gerber, Excellon, pick-and-place and ODB++ PCB viewer with 2D/3D views, fab checks and STEP export. Runs fully in your browser.">
+<meta name="theme-color" content="#111111">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Gerber 3D Viewer</title>
 <!-- JSZip 3.10.1 (MIT) bundled for offline use -->
 <script>
@@ -32465,6 +32470,12 @@ syncStyleSel();
 cmpInit();
 window.__viewer = { state, setView, set2D, parsePnP, pkgSize, board, cam: () => cam, netAt };
 
+</script>
+<script>
+// PWA offline cache. Only on http(s): skipped when index.html is opened from disk or inside the desktop app.
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
 </script>
 </body>
 </html>
