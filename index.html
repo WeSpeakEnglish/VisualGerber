@@ -273,6 +273,13 @@ select.mini{font-size:11.5px;padding:2px 4px;text-transform:none;letter-spacing:
 #findChip{display:flex;align-items:center;gap:8px;background:var(--glass);backdrop-filter:blur(6px);
   border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 10px;font-size:12.5px;max-width:100%}
 #findChip button{padding:2px 7px;background:transparent;border-color:transparent;font-size:15px;line-height:1}
+#measChip{display:flex;align-items:center;gap:8px;background:var(--glass);backdrop-filter:blur(6px);
+  border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 10px;font-size:12.5px;max-width:100%}
+#measChip button{padding:2px 7px;background:transparent;border-color:transparent;font-size:15px;line-height:1}
+#measChip .nc-dot{background:var(--meas,#ff3d71);box-shadow:none}
+.mc-snap{display:flex;align-items:center;gap:4px;cursor:pointer}
+.snaprow{display:flex;align-items:center;gap:6px;margin:0 0 6px;cursor:pointer}
+#snapTag{position:absolute;pointer-events:none;background:var(--meas,#ff3d71);color:#fff;font-size:11.5px;font-weight:600;padding:2px 7px;border-radius:6px;white-space:nowrap;z-index:5;box-shadow:0 2px 6px rgba(0,0,0,.25)}
 #findChip .nc-dot{background:#38bdf8;box-shadow:0 0 0 2px rgba(56,189,248,.35)}
 #findChipTxt{cursor:pointer}
 #help{position:absolute;right:12px;top:64px;width:270px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
@@ -379,8 +386,9 @@ kbd{display:inline-block;min-width:18px;text-align:center;padding:1px 5px;border
         <div class="rng"><input id="secPos" type="range" min="0" max="1000" value="500"><output id="secPosV">50%</output></div></div>
 
       <div class="sec">Measure</div>
+      <label class="snaprow" title="Snap measuring points to pad, hole and part centres, corners and copper, hole and board edges (S)"><input type="checkbox" id="snapChk" checked> Snap to centres and edges <span class="muted">(S)</span></label>
       <dl class="info" id="measInfo"></dl>
-      <p class="muted" style="margin:6px 0 0">Press <b>M</b> or use Measure in the toolbar, then click two points. Points snap to pads and holes; hold Alt to place freely. Esc clears.</p>
+      <p class="muted" style="margin:6px 0 0">Press <b>M</b> or use Measure in the toolbar, then click two points. With snapping on, a marker shows where the point will go before you click: a crosshair for centres, a square for corners, a diamond for edges, ⊥ for the point on an edge square to the first point (true gap between edges). Clicking inside a pad or hole takes its centre. Hold Alt to switch snapping off (or on) for one click. Esc clears.</p>
 
       <div class="sec">Export</div>
       <div class="btns">
@@ -447,6 +455,7 @@ kbd{display:inline-block;min-width:18px;text-align:center;padding:1px 5px;border
       <div id="fabChip" hidden role="status"><span class="nc-dot" id="fabChipDot"></span><span id="fabChipTxt"></span>
         <button id="fabPrev" title="Previous place (P)" aria-label="Previous place">‹</button><button id="fabNext" title="Next place (N)" aria-label="Next place">›</button>
         <button id="fabChipX" title="Clear (Esc)" aria-label="Clear fab check markers">×</button></div>
+      <div id="measChip" hidden><span class="nc-dot"></span><b>Measure</b><label class="mc-snap" title="Snap to centres and edges (S)"><input type="checkbox" id="snapChk2" checked> Snap</label><button id="measChipX" title="Stop measuring (M)" aria-label="Stop measuring">×</button></div>
       <div id="findChip" hidden role="status"><span class="nc-dot"></span><span id="findChipTxt" title="Show again"></span><button id="findChipX" title="Clear (Esc)" aria-label="Clear found item">×</button></div>
     </div>
     <div id="find" hidden role="dialog" aria-label="Find a net, part or pin">
@@ -464,7 +473,8 @@ kbd{display:inline-block;min-width:18px;text-align:center;padding:1px 5px;border
         <dt><kbd>X</kbd></dt><dd>X-ray on/off</dd>
         <dt><kbd>U</kbd></dt><dd>Full screen on/off</dd>
         <dt><kbd>M</kbd></dt><dd>Measure on/off</dd>
-        <dt><kbd>Alt</kbd></dt><dd>Measure without snapping</dd>
+        <dt><kbd>S</kbd></dt><dd>Snap on/off while measuring</dd>
+        <dt><kbd>Alt</kbd></dt><dd>Flip snapping for one click</dd>
         <dt><kbd>/</kbd></dt><dd>Find a net, part or pin</dd>
         <dt><kbd>N</kbd> <kbd>P</kbd></dt><dd>Next / previous fab check place</dd>
         <dt><kbd>Esc</kbd></dt><dd>Clear measurement / highlight / fab or find markers</dd>
@@ -473,6 +483,7 @@ kbd{display:inline-block;min-width:18px;text-align:center;padding:1px 5px;border
       <p class="muted">Mouse: click a pad or track to highlight its net (files with net names). Hover shows net, pin and part.</p>
     </div>
     <div id="tip"></div>
+    <div id="snapTag" hidden></div>
     <div id="busy">Rendering…</div>
     <div id="cmpView" hidden>
       <div class="cmp-bar">
@@ -26844,7 +26855,8 @@ var state = {
   is2D: true,
   theme: "auto",
   bg: "theme",
-  meas: { on: false, pts: [], hover: null },
+  meas: { on: false, pts: [], hover: null, cursor: null },
+  snap: true,
   units: "mm",
   fab: "jlc",
   net: null,
@@ -26875,7 +26887,7 @@ function loadSettings() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE) || "null");
     if (!s) return;
-    for (const k of ["mask", "finish", "silk", "thick", "boardOpacity", "style3D", "style2D", "theme", "bg", "is2D", "units", "fab", "minView", "cuOz"]) if (s[k] != null) state[k] = s[k];
+    for (const k of ["mask", "finish", "silk", "thick", "boardOpacity", "style3D", "style2D", "theme", "bg", "is2D", "units", "fab", "minView", "cuOz", "snap"]) if (s[k] != null) state[k] = s[k];
     if (s.style && !s.style3D) state.style3D = s.style;
     if (s.colors && typeof s.colors === "object") state.colors = s.colors;
     if (s.rcolors && typeof s.rcolors === "object") state.rcolors = s.rcolors;
@@ -26897,6 +26909,7 @@ function saveSettings() {
       rcolors: state.rcolors,
       is2D: state.is2D,
       units: state.units,
+      snap: state.snap,
       fab: state.fab,
       minView: state.minView,
       cuOz: state.cuOz,
@@ -28363,7 +28376,16 @@ function makeMeasureHelpers(g) {
     o.frustumCulled = false;
     g.add(o);
   }
-  g.userData.mh = { a, b: bm, line };
+  const cg = new BufferGeometry();
+  cg.setAttribute("position", new Float32BufferAttribute(new Float32Array(3), 3));
+  D.push(cg);
+  const cm = new PointsMaterial({ map: snapTexture("centre"), color: "#ff3d71", size: 30, sizeAttenuation: false, transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
+  D.push(cm);
+  const cur = new Points(cg, cm);
+  Object.assign(cur, { renderOrder: 1e9 + 1, visible: false, frustumCulled: false });
+  cur.userData.helper = true;
+  g.add(cur);
+  g.userData.mh = { a, b: bm, line, cur };
 }
 function measurePts() {
   const pts = state.meas.pts.slice();
@@ -28381,6 +28403,19 @@ function updateMeasureHelpers() {
   a.visible = pts.length > 0;
   b.visible = line.visible = pts.length > 1;
   if (pts[0]) a.position.set(pts[0].x, pts[0].y, z(pts[0]));
+  const c = state.meas.on ? state.meas.cursor : null, cur = g.userData.mh.cur;
+  if (cur) {
+    cur.visible = !!c?.snapped;
+    if (cur.visible) {
+      cur.geometry.attributes.position.setXYZ(0, c.x, c.y, z(c));
+      cur.geometry.attributes.position.needsUpdate = true;
+      const tex = snapTexture(c.kind || "centre");
+      if (cur.material.map !== tex) {
+        cur.material.map = tex;
+        cur.material.needsUpdate = true;
+      }
+    }
+  }
   if (pts[1]) {
     b.position.set(pts[1].x, pts[1].y, z(pts[1]));
     const arr = line.geometry.attributes.position;
@@ -28403,8 +28438,8 @@ function renderMeasureInfo(pts) {
     ["Distance", `<b>${fmtL(d)}</b>`],
     ["\u0394X / \u0394Y", `${fmtL(dx, false)} / ${fmtL(dy)}`],
     ["Angle", `${ang.toFixed(2)}\xB0`],
-    ["A", `${fmtL(p.x + built.cx, false)}, ${fmtL(p.y + built.cy, false)}${p.snapped ? " \xB7 snapped" : ""}`],
-    ["B", `${fmtL(q.x + built.cx, false)}, ${fmtL(q.y + built.cy, false)}${q.snapped ? " \xB7 snapped" : ""}`]
+    ["A", `${fmtL(p.x + built.cx, false)}, ${fmtL(p.y + built.cy, false)}${p.snapped ? " \xB7 " + (p.snap || "snapped").toLowerCase() : ""}`],
+    ["B", `${fmtL(q.x + built.cx, false)}, ${fmtL(q.y + built.cy, false)}${q.snapped ? " \xB7 " + (q.snap || "snapped").toLowerCase() : ""}`]
   ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
 }
 var MARKER_PX = 4;
@@ -28436,29 +28471,329 @@ function placeMeasureLabel(g) {
   mlabel.style.top = (1 - tmpV.y) / 2 * viewEl.clientHeight + "px";
   mlabel.style.display = "block";
 }
-function snapPt(x, y, r = 0.6) {
+var SNAP_C = 1;
+var SNAP_W = { centre: 0.5, perp: 0.6, corner: 0.7, edge: 1 };
+function snapIndex() {
+  if (built.snapIx) return built.snapIx;
+  const grid = /* @__PURE__ */ new Map();
+  const add = (f, samples) => {
+    const seen = /* @__PURE__ */ new Set();
+    for (let s = 0; s < samples.length; s += 2) {
+      const k = Math.floor(samples[s] / SNAP_C) + "," + Math.floor(samples[s + 1] / SNAP_C);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      (grid.get(k) || grid.set(k, []).get(k)).push(f);
+    }
+  };
+  const pt = (x, y, kind, label, side, lt, cu) => add({ k: "pt", x, y, kind, label, side, lt, cu }, [x, y]);
+  const seg = (x1, y1, x2, y2, label, side, lt, cu) => {
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (len < 1e-6 || len > 2e3) return;
+    const n = Math.ceil(len / (SNAP_C / 2)), s = [];
+    for (let i = 0; i <= n; i++) s.push(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n);
+    add({ k: "seg", x1, y1, x2, y2, kind: "edge", label, side, lt, cu }, s);
+  };
+  const arc = (cx, cy, r, a0, sw, label, side, lt, cu) => {
+    if (!(r > 1e-6) || r > 2e3) return;
+    const n = Math.max(8, Math.ceil(Math.abs(sw) * r / (SNAP_C / 2))), s = [];
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + sw * i / n;
+      s.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    }
+    add({ k: "arc", cx, cy, r, a0, sw: Math.max(-TAU, Math.min(TAU, sw)), kind: "edge", label, side, lt, cu }, s);
+  };
+  const ring = (pts, label, cornerLabel, side, lt, cu, allCorners) => {
+    const n = pts.length;
+    if (n < 2) return;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n];
+      seg(a[0], a[1], b[0], b[1], label, side, lt, cu);
+      if (!cornerLabel) continue;
+      const p = pts[(i - 1 + n) % n], ux = a[0] - p[0], uy = a[1] - p[1], vx = b[0] - a[0], vy = b[1] - a[1];
+      const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+      if (allCorners || lu > 1e-9 && lv > 1e-9 && (ux * vx + uy * vy) / (lu * lv) < 0.94) pt(a[0], a[1], "corner", cornerLabel, side, lt, cu);
+    }
+  };
+  for (const Lr of built.netLayers || []) {
+    if (Lr.type !== "top-copper" && Lr.type !== "bottom-copper") continue;
+    const side = Lr.type === "top-copper" ? "top" : "bottom", lt = Lr.type;
+    for (const o of Lr.f.parsed.ops) {
+      if (!o.dark) continue;
+      if (o.t === "flash") {
+        const ap = o.ap, m = o.m;
+        if (!ap) continue;
+        if (apSize(ap) * opScale(o) > 30) continue;
+        const X = (lx, ly) => m ? [o.x + m[0] * lx + m[1] * ly, o.y + m[2] * lx + m[3] * ly] : [o.x + lx, o.y + ly];
+        const det = m ? mdet(m) : 1, sc = Math.sqrt(Math.abs(det)) || 1;
+        const ang = (a) => {
+          const [x2, y2] = X(Math.cos(a), Math.sin(a)), [x0, y0] = X(0, 0);
+          return Math.atan2(y2 - y0, x2 - x0);
+        };
+        const circ = (lx, ly, r, a0 = 0, sw = TAU) => {
+          const [cx, cy] = X(lx, ly);
+          arc(cx, cy, r * sc, sw === TAU ? 0 : ang(a0), sw === TAU ? TAU : sw * Math.sign(det || 1), "Pad edge", side, lt, Lr);
+        };
+        const poly = (pts) => ring(pts.map(([a, b]) => X(a, b)), "Pad edge", "Pad corner", side, lt, Lr, true);
+        pt(o.x, o.y, "centre", "Pad centre", side, lt, null);
+        if (ap.t === "C") circ(0, 0, ap.d / 2);
+        else if (ap.t === "R") poly([[-ap.w / 2, -ap.h / 2], [ap.w / 2, -ap.h / 2], [ap.w / 2, ap.h / 2], [-ap.w / 2, ap.h / 2]]);
+        else if (ap.t === "O") {
+          const r = Math.min(ap.w, ap.h) / 2, ex = ap.w / 2 - r, ey = ap.h / 2 - r;
+          if (ex > 1e-9) {
+            ring([X(-ex, r), X(ex, r)], "Pad edge", null, side, lt, Lr);
+            ring([X(-ex, -r), X(ex, -r)], "Pad edge", null, side, lt, Lr);
+            circ(ex, 0, r, -Math.PI / 2, Math.PI);
+            circ(-ex, 0, r, Math.PI / 2, Math.PI);
+          } else if (ey > 1e-9) {
+            ring([X(r, -ey), X(r, ey)], "Pad edge", null, side, lt, Lr);
+            ring([X(-r, -ey), X(-r, ey)], "Pad edge", null, side, lt, Lr);
+            circ(0, ey, r, 0, Math.PI);
+            circ(0, -ey, r, Math.PI, Math.PI);
+          } else circ(0, 0, r);
+        } else if (ap.t === "P") {
+          if (ap.n >= 3) {
+            const pts = [];
+            for (let k = 0; k < ap.n; k++) {
+              const t = ap.rot * Math.PI / 180 + k / ap.n * TAU;
+              pts.push([Math.cos(t) * ap.d / 2, Math.sin(t) * ap.d / 2]);
+            }
+            poly(pts);
+          } else circ(0, 0, ap.d / 2);
+        } else if (ap.t === "M") {
+          for (const pr of ap.prims || []) {
+            if (!pr.exp) continue;
+            if (pr.k === "c") circ(pr.x * ap.u, pr.y * ap.u, pr.r * ap.u);
+            else if (pr.k === "p") poly(pr.pts.map(([a, b]) => [a * ap.u, b * ap.u]));
+            else {
+              const [cx, cy] = rot2(pr.cx, pr.cy, pr.rot);
+              circ(cx * ap.u, cy * ap.u, pr.od / 2 * ap.u);
+              if (pr.id > 0) circ(cx * ap.u, cy * ap.u, pr.id / 2 * ap.u);
+            }
+          }
+        } else circ(0, 0, apSize(ap) / 2);
+        if (ap.hd > 0) circ(0, 0, ap.hd / 2);
+      } else if (o.t === "line") {
+        const w = traceWidth(o);
+        if (!(w > 0)) continue;
+        const dx = o.x2 - o.x1, dy = o.y2 - o.y1, len = Math.hypot(dx, dy), h = w / 2;
+        if (len < 1e-6) {
+          arc(o.x1, o.y1, h, 0, TAU, "Track edge", side, lt, Lr);
+          continue;
+        }
+        const ux = dx / len, uy = dy / len, nx = -uy * h, ny = ux * h;
+        seg(o.x1 + nx, o.y1 + ny, o.x2 + nx, o.y2 + ny, "Track edge", side, lt, Lr);
+        seg(o.x1 - nx, o.y1 - ny, o.x2 - nx, o.y2 - ny, "Track edge", side, lt, Lr);
+        const a0 = Math.atan2(ny, nx);
+        arc(o.x1, o.y1, h, a0, Math.PI, "Track edge", side, lt, Lr);
+        arc(o.x2, o.y2, h, a0, -Math.PI, "Track edge", side, lt, Lr);
+      } else if (o.t === "arc") {
+        const w = traceWidth(o), h = w / 2, sw = o.a1 - o.a0;
+        if (!(w > 0)) continue;
+        arc(o.cx, o.cy, o.r + h, o.a0, sw, "Track edge", side, lt, Lr);
+        if (o.r - h > 1e-6) arc(o.cx, o.cy, o.r - h, o.a0, sw, "Track edge", side, lt, Lr);
+        arc(o.x1, o.y1, h, 0, TAU, "Track edge", side, lt, Lr);
+        arc(o.x2, o.y2, h, 0, TAU, "Track edge", side, lt, Lr);
+      } else if (o.t === "region") {
+        const bb = opBox(o);
+        if (!bb || !o._poly) continue;
+        const isPad = !!o.oa?.P;
+        for (const pl of o._poly) ring(pl, isPad ? "Pad edge" : "Copper edge", isPad ? "Pad corner" : "Copper corner", side, lt, Lr);
+        if (isPad) pt((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2, "centre", "Pad centre", side, lt, null);
+      }
+    }
+  }
+  for (const h of built.holes) {
+    const r = h.d / 2;
+    if (h.x2 != null) {
+      pt(h.x, h.y, "centre", "Slot end centre", "both", "holes");
+      pt(h.x2, h.y2, "centre", "Slot end centre", "both", "holes");
+      const dx = h.x2 - h.x, dy = h.y2 - h.y, len = Math.hypot(dx, dy);
+      if (len > 1e-6) {
+        const nx = -dy / len * r, ny = dx / len * r, a0 = Math.atan2(ny, nx);
+        seg(h.x + nx, h.y + ny, h.x2 + nx, h.y2 + ny, "Slot edge", "both", "holes");
+        seg(h.x - nx, h.y - ny, h.x2 - nx, h.y2 - ny, "Slot edge", "both", "holes");
+        arc(h.x, h.y, r, a0, Math.PI, "Slot edge", "both", "holes");
+        arc(h.x2, h.y2, r, a0, -Math.PI, "Slot edge", "both", "holes");
+      }
+    } else {
+      pt(h.x, h.y, "centre", "Hole centre", "both", "holes");
+      arc(h.x, h.y, r, 0, TAU, "Hole edge", "both", "holes");
+    }
+  }
+  for (const pl of [built.outer, ...built.cutouts || []]) if (pl?.length > 1) ring(pl, "Board edge", "Board corner", "both", "outline");
+  for (const c of built.comps || []) pt(c.x, c.y, "centre", "Part centre", c.bottom ? "bottom" : "top", "pnp");
+  return built.snapIx = grid;
+}
+function copperAt(Lr, x, y) {
+  const idx = Lr.grid?.get(Math.floor(x / NG) + "," + Math.floor(y / NG));
+  if (!idx) return false;
+  const ops = Lr.f.parsed.ops;
+  let on = false;
+  for (const i of idx) if (hitOp(ops[i], x, y)) on = !!ops[i].dark;
+  return on;
+}
+function onCopperEdge(Lr, x, y) {
+  const e = 4e-3;
+  let a = false, b = false;
+  for (let k = 0; k < 8; k++) {
+    const t = k / 8 * TAU;
+    if (copperAt(Lr, x + Math.cos(t) * e, y + Math.sin(t) * e)) a = true;
+    else b = true;
+    if (a && b) return true;
+  }
+  return false;
+}
+function nearOnFeat(f, x, y) {
+  if (f.k === "pt") return [f.x, f.y];
+  if (f.k === "seg") {
+    const dx = f.x2 - f.x1, dy = f.y2 - f.y1, l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((x - f.x1) * dx + (y - f.y1) * dy) / l2)) : 0;
+    return [f.x1 + dx * t, f.y1 + dy * t];
+  }
+  let a = Math.atan2(y - f.cy, x - f.cx);
+  if (Math.abs(f.sw) < TAU - 1e-9) {
+    let t = (a - f.a0) * Math.sign(f.sw);
+    t = (t % TAU + TAU) % TAU;
+    if (t > Math.abs(f.sw)) {
+      const e1 = [f.cx + Math.cos(f.a0) * f.r, f.cy + Math.sin(f.a0) * f.r], e2 = [f.cx + Math.cos(f.a0 + f.sw) * f.r, f.cy + Math.sin(f.a0 + f.sw) * f.r];
+      return Math.hypot(e1[0] - x, e1[1] - y) < Math.hypot(e2[0] - x, e2[1] - y) ? e1 : e2;
+    }
+  }
+  return [f.cx + Math.cos(a) * f.r, f.cy + Math.sin(a) * f.r];
+}
+function perpFoot(f, ax, ay) {
+  if (f.k === "seg") {
+    const dx = f.x2 - f.x1, dy = f.y2 - f.y1, l2 = dx * dx + dy * dy;
+    if (!l2) return [];
+    const t = ((ax - f.x1) * dx + (ay - f.y1) * dy) / l2;
+    return t >= 0 && t <= 1 ? [[f.x1 + dx * t, f.y1 + dy * t]] : [];
+  }
+  if (f.k !== "arc") return [];
+  const d = Math.hypot(ax - f.cx, ay - f.cy);
+  if (d < 1e-9) return [];
+  const a = Math.atan2(ay - f.cy, ax - f.cx), out = [];
+  for (const b of [a, a + Math.PI]) {
+    if (Math.abs(f.sw) < TAU - 1e-9) {
+      let t = (b - f.a0) * Math.sign(f.sw);
+      t = (t % TAU + TAU) % TAU;
+      if (t > Math.abs(f.sw)) continue;
+    }
+    out.push([f.cx + Math.cos(b) * f.r, f.cy + Math.sin(b) * f.r]);
+  }
+  return out;
+}
+function snapPt(x, y, r, side, from) {
   if (!built) return null;
+  const sd = side === "bot" ? "bottom" : "top", grid = snapIndex(), seen = /* @__PURE__ */ new Set(), cand = [];
+  const n = Math.ceil(r / SNAP_C), gx = Math.floor(x / SNAP_C), gy = Math.floor(y / SNAP_C);
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) for (const f of grid.get(gx + i + "," + (gy + j)) || []) {
+    if (seen.has(f)) continue;
+    seen.add(f);
+    if (f.side !== "both" && f.side !== sd) continue;
+    if (f.lt !== "holes" && f.lt !== "outline" && !L(f.lt).on) continue;
+    const q = nearOnFeat(f, x, y), d = Math.hypot(q[0] - x, q[1] - y);
+    if (d <= r) cand.push({ f, q, s: d * SNAP_W[f.kind] });
+    if (from && f.kind === "edge" && d <= r) for (const q2 of perpFoot(f, from[0], from[1])) {
+      const d2 = Math.hypot(q2[0] - x, q2[1] - y);
+      if (d2 <= 2 * r && Math.hypot(q2[0] - from[0], q2[1] - from[1]) > 1e-6) cand.push({ f, q: q2, s: d * SNAP_W.perp - 1e-9, perp: true });
+    }
+  }
+  cand.sort((a, b) => a.s - b.s);
+  for (const c of cand.slice(0, 40)) {
+    if (c.f.cu && !onCopperEdge(c.f.cu, c.q[0], c.q[1])) continue;
+    return c.perp ? { x: c.q[0], y: c.q[1], kind: "perp", label: "Perpendicular \xB7 " + c.f.label.toLowerCase() } : { x: c.q[0], y: c.q[1], kind: c.f.kind, label: c.f.label };
+  }
   let best = null, bd = Infinity;
   for (const h of built.holes) {
     if (h.x2 != null) continue;
     const d = Math.hypot(h.x - x, h.y - y);
-    if (d <= Math.max(h.d / 2, r) && d < bd) {
+    if (d <= h.d / 2 && d < bd) {
       bd = d;
-      best = [h.x, h.y];
+      best = { x: h.x, y: h.y, kind: "centre", label: "Hole centre" };
     }
   }
   if (best) return best;
-  bd = r;
-  const gx = Math.floor(x), gy = Math.floor(y), n = Math.ceil(r);
-  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) for (const p of built.snap.get(gx + i + "," + (gy + j)) || []) {
-    const d = Math.hypot(p[0] - x, p[1] - y);
-    if (d < bd) {
-      bd = d;
-      best = p;
+  let ba = Infinity;
+  for (const Lr of built.netLayers || []) {
+    if (Lr.type !== sd + "-copper" || !L(Lr.type).on) continue;
+    const ops = Lr.f.parsed.ops;
+    for (const i of Lr.grid?.get(Math.floor(x / NG) + "," + Math.floor(y / NG)) || []) {
+      const o = ops[i];
+      if (!o.dark || !(o.t === "flash" || o.t === "region" && o.oa?.P) || !hitOp(o, x, y)) continue;
+      const bb = opBox(o), a = (bb[2] - bb[0]) * (bb[3] - bb[1]);
+      if (a < ba && a < 900 && copperAt(Lr, x, y)) {
+        ba = a;
+        best = o.t === "flash" ? { x: o.x, y: o.y, kind: "centre", label: "Pad centre" } : { x: (bb[0] + bb[2]) / 2, y: (bb[1] + bb[3]) / 2, kind: "centre", label: "Pad centre" };
+      }
     }
   }
   return best;
 }
+var snapTexCache = {};
+function snapTexture(kind) {
+  if (snapTexCache[kind]) return snapTexCache[kind];
+  const c = makeCanvas(64, 64), x = c.getContext("2d");
+  const path = () => {
+    x.beginPath();
+    if (kind === "centre") {
+      x.arc(32, 32, 20, 0, TAU);
+      x.moveTo(32, 4);
+      x.lineTo(32, 18);
+      x.moveTo(32, 46);
+      x.lineTo(32, 60);
+      x.moveTo(4, 32);
+      x.lineTo(18, 32);
+      x.moveTo(46, 32);
+      x.lineTo(60, 32);
+    } else if (kind === "corner") x.rect(14, 14, 36, 36);
+    else if (kind === "perp") {
+      x.moveTo(6, 32);
+      x.lineTo(58, 32);
+      x.moveTo(32, 32);
+      x.lineTo(32, 4);
+      x.moveTo(32, 20);
+      x.lineTo(44, 20);
+      x.lineTo(44, 32);
+    }
+    else {
+      x.moveTo(32, 8);
+      x.lineTo(56, 32);
+      x.lineTo(32, 56);
+      x.lineTo(8, 32);
+      x.closePath();
+    }
+  };
+  x.lineCap = "round";
+  x.lineJoin = "round";
+  x.lineWidth = 9;
+  x.strokeStyle = "rgba(0,0,0,.6)";
+  path();
+  x.stroke();
+  x.lineWidth = 4.5;
+  x.strokeStyle = "#fff";
+  path();
+  x.stroke();
+  x.fillStyle = "#fff";
+  x.beginPath();
+  x.arc(32, 32, 3.5, 0, TAU);
+  x.fill();
+  return snapTexCache[kind] = new CanvasTexture(c);
+}
+var snapTag = document.getElementById("snapTag");
+function setSnap(on) {
+  state.snap = !!on;
+  document.getElementById("snapChk").checked = state.snap;
+  document.getElementById("snapChk2").checked = state.snap;
+  saveSettings();
+  if (lastMove && state.meas.on) hover(lastMove);
+}
+function renderMeasChip() {
+  document.getElementById("measChip").hidden = !state.meas.on;
+}
+document.getElementById("snapChk").onchange = (e) => setSnap(e.target.checked);
+document.getElementById("snapChk2").onchange = (e) => setSnap(e.target.checked);
+document.getElementById("measChipX").onclick = () => setMeasure(false);
+document.getElementById("snapChk").checked = document.getElementById("snapChk2").checked = state.snap !== false;
 var ray = new Raycaster();
 var ndc = new Vector2();
 function pickAt(e, objs) {
@@ -28491,10 +28826,11 @@ function boardHit(e) {
     world = g.localToWorld(p.clone());
   }
   let pt = { x: p.x, y: p.y, side, snapped: false };
-  if (!e.altKey) {
-    const tol = Math.min(3, Math.max(0.15, 12 * mmPerPixel(world)));
-    const s = snapPt(p.x + built.cx, p.y + built.cy, tol);
-    if (s) pt = { x: s[0] - built.cx, y: s[1] - built.cy, side, snapped: true };
+  if (state.snap !== !!e.altKey) {
+    const tol = Math.min(3, Math.max(0.05, 12 * mmPerPixel(world)));
+    const a0 = state.meas.on && state.meas.pts.length === 1 ? state.meas.pts[0] : null;
+    const s = snapPt(p.x + built.cx, p.y + built.cy, tol, side, a0 && [a0.x + built.cx, a0.y + built.cy]);
+    if (s) pt = { x: s.x - built.cx, y: s.y - built.cy, side, snapped: true, snap: s.label, kind: s.kind };
   }
   pt.rx = p.x + built.cx;
   pt.ry = p.y + built.cy;
@@ -28503,6 +28839,9 @@ function boardHit(e) {
 function setMeasure(on) {
   state.meas.on = on;
   state.meas.hover = null;
+  state.meas.cursor = null;
+  snapTag.hidden = true;
+  renderMeasChip();
   if (!on) state.meas.pts = [];
   document.getElementById("measBtn").setAttribute("aria-pressed", on);
   viewEl.classList.toggle("measuring", on);
@@ -28546,6 +28885,11 @@ renderer.domElement.addEventListener("pointermove", (e) => {
 renderer.domElement.addEventListener("pointerleave", () => {
   coordsEl.style.display = "none";
   tipEl.style.display = "none";
+  snapTag.hidden = true;
+  if (state.meas.cursor) {
+    state.meas.cursor = null;
+    updateMeasureHelpers();
+  }
 });
 function hover(e) {
   const g = board();
@@ -28553,12 +28897,20 @@ function hover(e) {
   const p = boardHit(e);
   if (p) {
     coordsEl.style.display = "block";
-    coordsEl.textContent = `X ${fmtL(p.x + built.cx, false)}   Y ${fmtL(p.y + built.cy)}${p.snapped ? " \xB7 snap" : ""}`;
+    coordsEl.textContent = `X ${fmtL(p.x + built.cx, false)}   Y ${fmtL(p.y + built.cy)}${p.snapped && state.meas.on ? " \xB7 " + (p.snap || "snap").toLowerCase() : ""}`;
   } else coordsEl.style.display = "none";
-  if (state.meas.on && state.meas.pts.length === 1) {
-    state.meas.hover = p;
+  if (state.meas.on) {
+    state.meas.cursor = p;
+    if (state.meas.pts.length === 1) state.meas.hover = p;
     updateMeasureHelpers();
-  }
+    if (p?.snapped) {
+      const r = viewEl.getBoundingClientRect();
+      snapTag.textContent = p.snap || "Snap";
+      snapTag.style.left = Math.min(e.clientX - r.left + 18, r.width - snapTag.offsetWidth - 4) + "px";
+      snapTag.style.top = Math.min(e.clientY - r.top + 18, r.height - 26) + "px";
+      snapTag.hidden = false;
+    } else snapTag.hidden = true;
+  } else snapTag.hidden = true;
   const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[m]);
   const lines = [];
   const nh = !state.meas.on && p && built.hasNets ? netAt(p.rx, p.ry, p.side) : null;
@@ -32121,6 +32473,7 @@ addEventListener("keydown", (e) => {
   if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || "") || e.ctrlKey || e.metaKey) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, view = (v) => document.querySelector(`.toolbar [data-view="${v}"]`)?.click();
   if (k === "m") setMeasure(!state.meas.on);
+  else if (k === "s") setSnap(!state.snap);
   else if (k === "2" && !state.is2D) set2D(true);
   else if (k === "3" && state.is2D) set2D(false);
   else if (k === "t") view("top");

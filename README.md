@@ -98,7 +98,14 @@ Click **Compare…** with a board loaded and pick another version of it: Gerbers
 
 - Press **M** or click **Measure**, then click two points. Shows distance, ΔX / ΔY, angle and both coordinates.
 - **Units**: switch between **mm**, **mil** and **inch** in the Board panel; measurements, coordinates, board size, net lengths and the fab check all follow.
-- Points snap to pad, hole and component centres within about 12 screen pixels, at any zoom. Clicking anywhere inside a drilled hole measures from its centre, whatever the hole size. Hold **Alt** to place freely. **Esc** clears.
+- **Snapping** (on by default) catches:
+  - **centres** of pads, holes, slot ends and parts,
+  - **corners** of pads, copper areas and the board outline,
+  - **edges** of pads, tracks, copper areas, holes, slots and the board outline. Only real copper edges count, so a track running into a pad does not snap inside the pad.
+  - **perpendicular**: once the first point is placed, an edge near the cursor offers the point where a line from the first point meets it at a right angle, so two clicks give the true gap between two edges (pad to pad, track to board edge) even if the second click is a little off. Works on straight edges and on round ones (holes, round pads).
+- A target within about 12 screen pixels of the cursor is caught, at any zoom; centres win over corners and corners over edges unless you point clearly closer to the edge. Clicking anywhere inside a pad or a drilled hole takes its centre, whatever its size.
+- **Before you click**, a marker shows where the point will go (crosshair = centre, square = corner, diamond = edge, ⊥ = perpendicular), with a label such as *Pad edge* next to the cursor. The measurement panel and the cursor readout say what each point snapped to.
+- **Snap on/off**: the checkbox in the Measure panel, the *Snap* box on the Measure label shown at the top left while measuring (also in full screen), or **S**. Holding **Alt** flips snapping for one click. The choice is remembered. **Esc** clears.
 - The cursor position in board coordinates is shown in the bottom-right corner.
 
 ### Files
@@ -128,7 +135,7 @@ Click **Compare…** with a board loaded and pick another version of it: Gerbers
 
 ### Remembered settings
 
-Colors, opacities, style, 2D/3D choice, units, fab-check manufacturer, thickness, copper weight, closest zoom, background and theme are saved in the browser and restored next time. The loaded files are kept in the browser's own storage (IndexedDB) so the last board reopens after a reload; they never leave your computer, and **Clear all** removes them. Very large sets (over about 150 MB) are not kept.
+Colors, opacities, style, 2D/3D choice, units, measure snapping, fab-check manufacturer, thickness, copper weight, closest zoom, background and theme are saved in the browser and restored next time. The loaded files are kept in the browser's own storage (IndexedDB) so the last board reopens after a reload; they never leave your computer, and **Clear all** removes them. Very large sets (over about 150 MB) are not kept.
 
 ## Supported input
 
@@ -262,7 +269,8 @@ Non-Gerber files inside a zip (PDF, images, `.gbrjob`, reports, etc.) are skippe
 | **M** | Measure on/off |
 | **/** or **Ctrl+F** | Find a net, part or pin |
 | **N** / **P** | Next / previous fab-check place |
-| **Alt** (while measuring) | Place a point without snapping |
+| **S** | Snap on/off while measuring |
+| **Alt** (while measuring) | Flip snapping for one click |
 | **Esc** | Close the find box; clear the measurement, net highlight, fab-check or find markers |
 | **?** | Show the shortcut list |
 
