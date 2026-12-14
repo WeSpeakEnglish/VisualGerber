@@ -54,6 +54,17 @@ No installation, no build step and no server. Files are processed locally in you
 - **Click** a pad or track to highlight the whole net on every copper layer; the rest of the board dims. A label shows the number of layers and pads and the total track length. **Esc** or **×** clears it.
 - The Board panel says how many nets were found, or that the files have no net names.
 
+### Find
+
+Press **/** (or **Ctrl+F**, or the 🔍 button in the toolbar) and type to find a net, a part or a pin:
+
+- **Nets** by name (`GND`, `SDA`). Choosing one highlights the whole net and fits it in the view.
+- **Parts** by designator, value or package (`U1`, `10k`, `0603`). The view moves to the part, turning to the bottom side when needed, and marks it with a ring and its outline. Typing a designator also lists all its pins.
+- **Pins** as `U1 5`, `U1.5`, `U1-5` or `U1 pin 5`, or by pin name (`U1 PA3`) when the files carry pin names. The view moves to the pad and its net is highlighted.
+- **↑ / ↓** choose a result, **Enter** goes to it, **Esc** closes the box. A label at the top left names the found pin or part; click it to go there again, and **Esc** or **×** clears it.
+
+Nets and pins come from Gerber X2 netlist attributes or an ODB++ job; parts come from the pick-and-place data, or from the pin attributes when there is no pick-and-place file.
+
 ### Compare two versions
 
 Click **Compare…** with a board loaded and pick another version of it: Gerbers, a zip, an ODB++ job or an old EAGLE set; the two versions do not have to come from the same tool. The compare view opens over the board:
@@ -249,16 +260,17 @@ Non-Gerber files inside a zip (PDF, images, `.gbrjob`, reports, etc.) are skippe
 | **X** | X-ray on/off |
 | **U** | Full screen on/off |
 | **M** | Measure on/off |
+| **/** or **Ctrl+F** | Find a net, part or pin |
 | **N** / **P** | Next / previous fab-check place |
 | **Alt** (while measuring) | Place a point without snapping |
-| **Esc** | Clear the measurement, net highlight or fab-check markers |
+| **Esc** | Close the find box; clear the measurement, net highlight, fab-check or find markers |
 | **?** | Show the shortcut list |
 
 Click a pad or track to highlight its net (files with net names).
 
 Export (side panel): **PNG image**, **GLB model**, **STL mesh**, **B/W bitmap (PNG)…**, **STEP model**.
 
-Toolbar: **2D | 3D**, **Style** (Layers / Realistic), **Iso**, **Top**, **Bottom**, **Flip**, **X-ray**, **Measure**, **PNG**, **Full screen**, **?** (shortcuts).
+Toolbar: **2D | 3D**, **Style** (Layers / Realistic), **Iso**, **Top**, **Bottom**, **Flip**, **X-ray**, **Measure**, **Find**, **PNG**, **Full screen**, **?** (shortcuts).
 
 ## Limitations
 

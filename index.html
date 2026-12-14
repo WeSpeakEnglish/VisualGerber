@@ -175,7 +175,7 @@ main:fullscreen{background:var(--bg)}
 main:-webkit-full-screen{background:var(--bg);width:100%;height:100%}
 /* Full-screen fallback (browsers without the Fullscreen API, e.g. iPhone Safari): hide the side panel */
 body.fsfake aside{display:none}
-#fsBtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block}
+#fsBtn svg,#findBtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block}
 #cmpView{position:absolute;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column}
 #cmpView[hidden]{display:none}
 .cmp-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
@@ -252,6 +252,28 @@ select.mini{font-size:11.5px;padding:2px 4px;text-transform:none;letter-spacing:
   border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 10px;font-size:12.5px;max-width:100%}
 #chips .nc-dot{width:10px;height:10px;border-radius:50%;background:#ffd54a;box-shadow:0 0 0 2px rgba(255,213,74,.35)}
 #netChip button,#fabChip button{padding:2px 7px;background:transparent;border-color:transparent;font-size:15px;line-height:1}
+#find{position:absolute;top:64px;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 24px));max-height:calc(100% - 90px);
+  display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);z-index:7;overflow:hidden}
+.find-in{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.find-in svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;color:var(--muted);flex:none}
+#findQ{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:inherit;font-size:14px;outline:none;padding:4px 0;box-shadow:none}
+#findQ::-webkit-search-cancel-button{display:none}
+#findList{overflow:auto;padding:4px}
+.fr{display:flex;align-items:baseline;gap:8px;padding:6px 8px;border-radius:7px;cursor:pointer;font-size:12.5px}
+.fr[aria-selected=true]{background:var(--chip)}
+.fr .fk{flex:none;font-size:10px;font-weight:600;letter-spacing:.04em;padding:1px 0;border-radius:4px;background:var(--chip);color:var(--muted);width:38px;text-align:center}
+.fr[aria-selected=true] .fk{background:var(--accent);color:var(--accent-ink)}
+.fr .fm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.fr .fm b{text-decoration:underline;text-underline-offset:2px}
+.fr .fs{margin-left:auto;padding-left:6px;color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55%;flex:none}
+.find-msg{padding:10px 8px;font-size:12.5px;color:var(--muted);line-height:1.5}
+#findFoot{padding:6px 12px 8px;font-size:11.5px;border-top:1px solid var(--line);color:var(--muted)}
+#findFoot:empty{display:none}
+#findChip{display:flex;align-items:center;gap:8px;background:var(--glass);backdrop-filter:blur(6px);
+  border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 10px;font-size:12.5px;max-width:100%}
+#findChip button{padding:2px 7px;background:transparent;border-color:transparent;font-size:15px;line-height:1}
+#findChip .nc-dot{background:#38bdf8;box-shadow:0 0 0 2px rgba(56,189,248,.35)}
+#findChipTxt{cursor:pointer}
 #help{position:absolute;right:12px;top:64px;width:270px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
   box-shadow:0 10px 30px rgba(0,0,0,.2);padding:12px 14px;z-index:6;font-size:12.5px}
 .help-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
@@ -413,6 +435,7 @@ kbd{display:inline-block;min-width:18px;text-align:center;padding:1px 5px;border
       <span class="sep"></span>
       <button id="xrayBtn" aria-pressed="false" title="See-through board (X-ray)">X-ray</button>
       <button id="measBtn" aria-pressed="false" title="Measure distance (M)">Measure</button>
+      <button id="findBtn" title="Find a net, part or pin (/)" aria-label="Find" aria-expanded="false" aria-controls="find"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4 14 14"/></svg></button>
       <button id="pngBtn" title="Save image">PNG</button>
       <button id="fsBtn" title="Full screen (U)" aria-pressed="false" aria-label="Full screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path id="fsIcon" d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
       <button id="helpBtn" title="Keyboard shortcuts (?)" aria-expanded="false" aria-controls="help">?</button>
@@ -423,6 +446,12 @@ kbd{display:inline-block;min-width:18px;text-align:center;padding:1px 5px;border
       <div id="fabChip" hidden role="status"><span class="nc-dot" id="fabChipDot"></span><span id="fabChipTxt"></span>
         <button id="fabPrev" title="Previous place (P)" aria-label="Previous place">‹</button><button id="fabNext" title="Next place (N)" aria-label="Next place">›</button>
         <button id="fabChipX" title="Clear (Esc)" aria-label="Clear fab check markers">×</button></div>
+      <div id="findChip" hidden role="status"><span class="nc-dot"></span><span id="findChipTxt" title="Show again"></span><button id="findChipX" title="Clear (Esc)" aria-label="Clear found item">×</button></div>
+    </div>
+    <div id="find" hidden role="dialog" aria-label="Find a net, part or pin">
+      <div class="find-in"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4 14 14"/></svg><input id="findQ" type="search" placeholder="Net, part or pin (e.g. GND, U1, U1 5)" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="findList" aria-autocomplete="list"><kbd>Esc</kbd></div>
+      <div id="findList" role="listbox" aria-label="Results"></div>
+      <div id="findFoot"></div>
     </div>
     <div id="help" hidden role="dialog" aria-label="Keyboard shortcuts">
       <div class="help-h"><b>Keyboard shortcuts</b><button id="helpX" aria-label="Close">×</button></div>
@@ -435,8 +464,9 @@ kbd{display:inline-block;min-width:18px;text-align:center;padding:1px 5px;border
         <dt><kbd>U</kbd></dt><dd>Full screen on/off</dd>
         <dt><kbd>M</kbd></dt><dd>Measure on/off</dd>
         <dt><kbd>Alt</kbd></dt><dd>Measure without snapping</dd>
+        <dt><kbd>/</kbd></dt><dd>Find a net, part or pin</dd>
         <dt><kbd>N</kbd> <kbd>P</kbd></dt><dd>Next / previous fab check place</dd>
-        <dt><kbd>Esc</kbd></dt><dd>Clear measurement / highlight / fab markers</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Clear measurement / highlight / fab or find markers</dd>
         <dt><kbd>?</kbd></dt><dd>Show this list</dd>
       </dl>
       <p class="muted">Mouse: click a pad or track to highlight its net (files with net names). Hover shows net, pin and part.</p>
@@ -28051,6 +28081,7 @@ function buildGeometry() {
   updateMaterials();
   updateClipping();
   drawFabMarkers();
+  drawFindMarkers();
 }
 function layoutStack(g) {
   if (!g) return;
@@ -28068,6 +28099,7 @@ function layoutStack(g) {
   for (const im of g.userData.compMeshes.concat(g.userData.compLines || [])) im.position.z = im.userData.side === "b" ? g.userData.surf.bot : g.userData.surf.top;
   for (const m of g.userData.netOv || []) m.position.z = m.userData.side === "top" ? g.userData.surf.top + 0.06 : g.userData.surf.bot - 0.06;
   if (g.userData.fabMk?.length) drawFabMarkers();
+  if (g.userData.findMk?.length) drawFindMarkers();
   updateMeasureHelpers();
 }
 function addComponents(g) {
@@ -28779,10 +28811,12 @@ function setNet(n) {
 function renderNetChip() {
   const chip = document.getElementById("netChip");
   if (!state.net || !built?.nets?.has(state.net)) {
+    renderFindChip();
     chip.hidden = true;
     return;
   }
   const st = netStats(state.net), esc = (t) => String(t).replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[m]);
+  renderFindChip();
   document.getElementById("netChipTxt").innerHTML = `<b>${esc(state.net)}</b> \xB7 ${st.layers} layer${st.layers === 1 ? "" : "s"} \xB7 ${st.pads} pad${st.pads === 1 ? "" : "s"}` + (st.len > 0 ? ` \xB7 ${fmtL(st.len)} of track` : "");
   chip.hidden = false;
 }
@@ -29142,10 +29176,14 @@ function renderFabChip() {
   chip.hidden = false;
 }
 function focusFabPlace() {
-  const r = fabRow(), g = board();
-  if (!r || !g || !built) return;
+  const r = fabRow();
+  if (!r || !built) return;
   const q = r.places[fabSel.i];
-  if (!q) return;
+  if (q) focusPlace(q, Math.min(60, Math.max(minViewMm(), (q.s || 1) * 2)));
+}
+function focusPlace(q, span) {
+  const g = board();
+  if (!q || !g || !built) return;
   g.updateMatrixWorld();
   const inv = new Matrix4().copy(g.matrixWorld).invert(), camL = cam.position.clone().applyMatrix4(inv);
   const want = q.side === "bottom" ? -1 : q.side === "top" ? 1 : Math.sign(camL.z) || 1;
@@ -29168,7 +29206,6 @@ function focusFabPlace() {
       dir = dl.transformDirection(g.matrixWorld).normalize();
     }
   }
-  const span = Math.min(60, Math.max(minViewMm(), (q.s || 1) * 2));
   let dist;
   if (cam.isOrthographicCamera) {
     cam.zoom = 2 * orthoHalf / span;
@@ -29181,6 +29218,334 @@ function focusFabPlace() {
 document.getElementById("fabPrev").onclick = () => stepFab(-1);
 document.getElementById("fabNext").onclick = () => stepFab(1);
 document.getElementById("fabChipX").onclick = () => setFabSel(null);
+var FIND_COL = "#38bdf8";
+var findSel = null;
+var findEl = document.getElementById("find"), findQ = document.getElementById("findQ"), findList = document.getElementById("findList"), findFoot = document.getElementById("findFoot"), findBtn = document.getElementById("findBtn");
+var findRes = [], findAct = 0;
+var findEsc = (t) => String(t).replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[m]);
+var findNat = (a, b) => a.localeCompare(b, void 0, { numeric: true, sensitivity: "base" });
+function findIndex() {
+  if (!built) return null;
+  if (built.findIx) return built.findIx;
+  const box = () => [Infinity, Infinity, -Infinity, -Infinity], grow = (b, bb) => {
+    b[0] = Math.min(b[0], bb[0]);
+    b[1] = Math.min(b[1], bb[1]);
+    b[2] = Math.max(b[2], bb[2]);
+    b[3] = Math.max(b[3], bb[3]);
+  };
+  const pads = /* @__PURE__ */ new Map(), netPads = /* @__PURE__ */ new Map();
+  for (const Lr of built.netLayers || []) {
+    const sd = Lr.type === "top-copper" ? "top" : Lr.type === "bottom-copper" ? "bottom" : "inner";
+    for (const o of Lr.f.parsed.ops) {
+      const P = o.oa?.P;
+      if (!P || !o.dark) continue;
+      const bb = opBox(o);
+      if (!bb || !isFinite(bb[0])) continue;
+      const f = String(P).split(","), ref = (f[0] || "").trim(), pin = (f[1] || "").trim();
+      if (!ref) continue;
+      const id = ref + "\0" + pin;
+      let p = pads.get(id);
+      if (!p) pads.set(id, p = { kind: "pin", id, ref, pin, pname: f.slice(2).join(",").trim(), net: "", box: box(), sides: /* @__PURE__ */ new Set(), flash: false });
+      if (o.t === "flash" && !p.flash) {
+        p.flash = true;
+        p.box = box();
+      }
+      if (o.t === "flash" || !p.flash) grow(p.box, bb);
+      p.sides.add(sd);
+      if (!p.net && o.oa.N) p.net = o.oa.N;
+    }
+  }
+  const pins = [...pads.values()], byRef = /* @__PURE__ */ new Map();
+  for (const p of pins) {
+    p.side = p.sides.has("top") && p.sides.has("bottom") || !p.sides.has("top") && !p.sides.has("bottom") ? "both" : p.sides.has("top") ? "top" : "bottom";
+    p.x = (p.box[0] + p.box[2]) / 2;
+    p.y = (p.box[1] + p.box[3]) / 2;
+    p.s = Math.max(p.box[2] - p.box[0], p.box[3] - p.box[1]);
+    p.refL = p.ref.toLowerCase();
+    p.key = p.refL + " " + p.pin.toLowerCase();
+    p.pnameL = p.pname.toLowerCase();
+    if (p.net) netPads.set(p.net, (netPads.get(p.net) || 0) + 1);
+    let r = byRef.get(p.refL);
+    if (!r) byRef.set(p.refL, r = { ref: p.ref, box: box(), sides: /* @__PURE__ */ new Set(), n: 0 });
+    grow(r.box, p.box);
+    for (const sd of p.sides) r.sides.add(sd);
+    r.n++;
+  }
+  pins.sort((a, b) => findNat(a.ref, b.ref) || findNat(a.pin, b.pin));
+  const parts = /* @__PURE__ */ new Map();
+  for (const c of built.comps || []) {
+    if (!c.ref || parts.has(c.ref.toLowerCase())) continue;
+    const sz = c.size || [1, 1, 1];
+    parts.set(c.ref.toLowerCase(), { kind: "part", id: c.ref, ref: c.ref, val: c.val || "", pkg: c.pkg || "", x: c.x, y: c.y, side: c.bottom ? "bottom" : "top", s: Math.max(sz[0], sz[1]), size: sz, rot: c.rot || 0, pins: byRef.get(c.ref.toLowerCase())?.n || 0 });
+  }
+  for (const [k, r] of byRef) {
+    if (parts.has(k)) continue;
+    const t = r.sides.has("top"), b = r.sides.has("bottom"), w = r.box[2] - r.box[0], h = r.box[3] - r.box[1];
+    parts.set(k, { kind: "part", id: r.ref, ref: r.ref, val: "", pkg: "", x: (r.box[0] + r.box[2]) / 2, y: (r.box[1] + r.box[3]) / 2, side: t && !b ? "top" : b && !t ? "bottom" : "both", s: Math.max(w, h), size: [w, h, 0], rot: 0, pins: r.n, fromPads: true });
+  }
+  for (const p of parts.values()) {
+    p.refL = p.ref.toLowerCase();
+    p.valL = p.val.toLowerCase();
+    p.pkgL = p.pkg.toLowerCase();
+  }
+  const nets = [];
+  for (const [n, items] of built.nets || []) {
+    const b = box();
+    for (const { o } of items) {
+      const bb = opBox(o);
+      if (bb && isFinite(bb[0])) grow(b, bb);
+    }
+    if (!isFinite(b[0])) continue;
+    nets.push({ kind: "net", id: n, name: n, nameL: n.toLowerCase(), box: b, pads: netPads.get(n) || 0, x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, side: "both", s: Math.max(b[2] - b[0], b[3] - b[1]) });
+  }
+  return built.findIx = { nets, parts: [...parts.values()], pins, partMap: parts, pinMap: pads, netMap: new Map(nets.map((n) => [n.id, n])) };
+}
+function findScore(q, t) {
+  if (!t || !q) return -1;
+  if (t === q || t.replace(/^[/\\]+/, "") === q) return 0;
+  if (t.startsWith(q) || t.replace(/^[/\\]+/, "").startsWith(q)) return 1;
+  const i = t.indexOf(q);
+  if (i < 0) return -1;
+  return /[^a-z0-9]/.test(t[i - 1]) ? 2 : 3;
+}
+function findSearch(raw) {
+  const ix = findIndex(), q = raw.trim().toLowerCase();
+  if (!ix || !q) return { list: [], total: 0 };
+  const hits = [], seen = /* @__PURE__ */ new Set();
+  const add = (r, sc) => {
+    const k = r.kind + "\0" + r.id;
+    if (seen.has(k)) {
+      const h = hits.find((x) => x.r === r);
+      if (h && sc < h.sc) h.sc = sc;
+      return;
+    }
+    seen.add(k);
+    hits.push({ r, sc });
+  };
+  for (const n of ix.nets) {
+    const sc = findScore(q, n.nameL);
+    if (sc >= 0) add(n, sc + 0.2);
+  }
+  for (const p of ix.parts) {
+    let sc = findScore(q, p.refL);
+    const v = findScore(q, p.valL), k = findScore(q, p.pkgL);
+    if (v >= 0) sc = sc < 0 ? v + 1 : Math.min(sc, v + 1);
+    if (k >= 0) sc = sc < 0 ? k + 2 : Math.min(sc, k + 2);
+    if (sc >= 0) add(p, sc);
+  }
+  const qq = q.replace(/\s+pin\s*/, " ").replace(/\s*[.:,/#]\s*/g, " ").replace(/\s+/g, " ").trim();
+  const forms = [qq];
+  const dash = qq.lastIndexOf("-");
+  if (dash > 0 && !qq.includes(" ")) forms.push(qq.slice(0, dash) + " " + qq.slice(dash + 1));
+  const exactRef = ix.partMap.get(q);
+  for (const p of ix.pins) {
+    let sc = -1;
+    for (const f of forms) {
+      if (!f.includes(" ")) continue;
+      if (p.key === f) sc = 0;
+      else if (p.key.startsWith(f) && sc < 0) sc = 1;
+      else if (p.pnameL && f.startsWith(p.refL + " ") && /^(?!\d+$).{2,}$/.test(f.slice(p.refL.length + 1))) {
+        const s2 = findScore(f.slice(p.refL.length + 1), p.pnameL);
+        if (s2 >= 0 && (sc < 0 || s2 + 1 < sc)) sc = s2 + 1;
+      }
+    }
+    if (sc < 0 && exactRef && p.refL === q) sc = 0.5;
+    if (sc < 0 && p.pnameL && q.length >= 2 && p.pnameL === q) sc = 2.5;
+    if (sc >= 0) add(p, sc);
+  }
+  const ord = { part: 0, net: 1, pin: 2 };
+  hits.sort((a, b) => a.sc - b.sc || (a.r.kind === "pin" && b.r.kind === "pin" ? findNat(a.r.ref, b.r.ref) || findNat(a.r.pin, b.r.pin) : ord[a.r.kind] - ord[b.r.kind] || findNat(a.r.id, b.r.id)));
+  return { list: hits.slice(0, 80).map((h) => h.r), total: hits.length };
+}
+function findMark(text, q) {
+  const t = String(text), i = q ? t.toLowerCase().indexOf(q) : -1;
+  return i < 0 ? findEsc(t) : findEsc(t.slice(0, i)) + "<b>" + findEsc(t.slice(i, i + q.length)) + "</b>" + findEsc(t.slice(i + q.length));
+}
+var findSideTxt = (s) => s === "both" ? "" : s;
+function findRow(r, q) {
+  const dot = " \xB7 ";
+  if (r.kind === "net") return ["NET", findMark(r.name, q), r.pads ? `${r.pads} pad${r.pads === 1 ? "" : "s"}` : ""];
+  if (r.kind === "part") return ["PART", findMark(r.ref, q) + (r.val ? `<span class="muted">${dot}${findMark(r.val, q)}</span>` : ""), [r.pkg ? findMark(r.pkg, q) : "", r.pins ? `${r.pins} pin${r.pins === 1 ? "" : "s"}` : "", findSideTxt(r.side)].filter(Boolean).join(dot)];
+  return ["PIN", `${findEsc(r.ref)} pin ${findEsc(r.pin || "?")}` + (r.pname && r.pname !== r.pin ? ` <span class="muted">(${findMark(r.pname, q)})</span>` : ""), [r.net ? findMark(r.net, q) : "no net", findSideTxt(r.side)].filter(Boolean).join(dot)];
+}
+function renderFind() {
+  const raw = findQ.value, q = raw.trim().toLowerCase(), ix = findIndex();
+  findRes = [];
+  findFoot.textContent = "";
+  if (!ix) {
+    findList.innerHTML = `<div class="find-msg">Load a board first.</div>`;
+    return;
+  }
+  if (!ix.nets.length && !ix.parts.length && !ix.pins.length) {
+    findList.innerHTML = `<div class="find-msg">These files have no net, pin or part names to search. Export Gerber X2 with netlist attributes (KiCad, Altium), load an ODB++ job, or add a pick-and-place file.</div>`;
+    return;
+  }
+  if (!q) {
+    const n = (k, w) => k ? `${k} ${w}${k === 1 ? "" : "s"}` : "";
+    findList.innerHTML = `<div class="find-msg">Search ${[n(ix.nets.length, "net"), n(ix.parts.length, "part"), n(ix.pins.length, "pin")].filter(Boolean).join(", ")}.<br>Type a net name (<kbd>GND</kbd>), a part (<kbd>U1</kbd>, a value or package) or a pin (<kbd>U1 5</kbd>, <kbd>U1.5</kbd>, <kbd>U1 pin 5</kbd>).<br>↑ ↓ to choose, Enter to go.</div>`;
+    return;
+  }
+  const { list, total } = findSearch(raw);
+  findRes = list;
+  findAct = Math.min(findAct, Math.max(0, list.length - 1));
+  if (!list.length) {
+    findList.innerHTML = `<div class="find-msg">Nothing matches “${findEsc(raw.trim())}”.</div>`;
+    return;
+  }
+  findList.innerHTML = list.map((r, i) => {
+    const [k, m, s] = findRow(r, q);
+    return `<div class="fr" role="option" id="fr${i}" data-i="${i}" aria-selected="${i === findAct}"><span class="fk">${k}</span><span class="fm">${m}</span>${s ? `<span class="fs">${s}</span>` : ""}</div>`;
+  }).join("");
+  findQ.setAttribute("aria-activedescendant", "fr" + findAct);
+  if (total > list.length) findFoot.textContent = `Showing ${list.length} of ${total} — type more to narrow down.`;
+}
+function setFindAct(i) {
+  if (!findRes.length) return;
+  findAct = (i + findRes.length) % findRes.length;
+  findList.querySelectorAll(".fr").forEach((el) => el.setAttribute("aria-selected", +el.dataset.i === findAct));
+  findQ.setAttribute("aria-activedescendant", "fr" + findAct);
+  document.getElementById("fr" + findAct)?.scrollIntoView({ block: "nearest" });
+}
+function openFind() {
+  if (typeof cmp !== "undefined" && cmp.on) return;
+  if (!helpEl.hidden) toggleHelp(false);
+  const tb = document.querySelector(".toolbar");
+  findEl.style.top = tb ? tb.offsetTop + tb.offsetHeight + 8 + "px" : "";
+  findEl.hidden = false;
+  findBtn.setAttribute("aria-expanded", true);
+  findBtn.setAttribute("aria-pressed", true);
+  findAct = 0;
+  renderFind();
+  findQ.focus();
+  findQ.select();
+}
+function closeFind() {
+  if (findEl.hidden) return;
+  findEl.hidden = true;
+  findBtn.setAttribute("aria-expanded", false);
+  findBtn.setAttribute("aria-pressed", false);
+  if (document.activeElement === findQ) findQ.blur();
+}
+function findSpan(r) {
+  const big = built ? Math.max(built.W, built.H) * 1.1 : 100, mv = minViewMm();
+  if (r.kind === "net") return Math.min(big, Math.max(mv * 2, r.s * 1.25));
+  if (r.kind === "pin") return Math.min(big, Math.max(mv * 2, Math.min(20, r.s * 10)));
+  return Math.min(big, Math.max(mv * 2, r.s * 3));
+}
+function findGo(r) {
+  if (!r) return;
+  closeFind();
+  if (r.kind === "net") {
+    setFindSel(null);
+    setNet(r.id);
+  } else {
+    if (r.kind === "pin" && r.net) setNet(r.net);
+    setFindSel({ kind: r.kind, id: r.id });
+  }
+  focusPlace(r, findSpan(r));
+}
+function findItem() {
+  const ix = findSel && findIndex();
+  if (!ix) return null;
+  return findSel.kind === "part" ? ix.partMap.get(findSel.id.toLowerCase()) : ix.pinMap.get(findSel.id);
+}
+function setFindSel(sel) {
+  findSel = sel;
+  drawFindMarkers();
+  renderFindChip();
+}
+function drawFindMarkers() {
+  const g = board();
+  if (!g) return;
+  for (const o of g.userData.findMk || []) {
+    g.remove(o);
+    o.geometry.dispose();
+    o.material.dispose();
+  }
+  g.userData.findMk = [];
+  const r = findItem();
+  if (!r || !built) return;
+  const { cx, cy } = built, surf = g.userData.surf;
+  let face = r.side;
+  if (face === "both") {
+    g.updateMatrixWorld();
+    face = cam.position.clone().applyMatrix4(new Matrix4().copy(g.matrixWorld).invert()).z < 0 ? "bottom" : "top";
+  }
+  const zs = [face === "bottom" ? surf.bot - 0.03 : surf.top + 0.03];
+  for (const z of zs) {
+    const geo = new BufferGeometry();
+    geo.setAttribute("position", new Float32BufferAttribute([r.x - cx, r.y - cy, z], 3));
+    const m = new Points(geo, new PointsMaterial({ map: ringTexture(), color: FIND_COL, size: 38, sizeAttenuation: false, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+    m.renderOrder = 1e9;
+    m.frustumCulled = false;
+    m.userData.helper = true;
+    g.add(m);
+    g.userData.findMk.push(m);
+    if (r.kind === "part" && r.size && r.size[0] > 0 && r.size[1] > 0) {
+      const a = r.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), hx = r.size[0] / 2 + 0.25, hy = r.size[1] / 2 + 0.25;
+      const pts = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy], [-hx, -hy]].map(([u, v]) => new Vector3(r.x - cx + u * c - v * s, r.y - cy + u * s + v * c, z));
+      const ln = new Line(new BufferGeometry().setFromPoints(pts), new LineBasicMaterial({ color: FIND_COL, depthTest: false, transparent: true, toneMapped: false }));
+      ln.renderOrder = 1e9;
+      ln.frustumCulled = false;
+      ln.userData.helper = true;
+      g.add(ln);
+      g.userData.findMk.push(ln);
+    }
+  }
+}
+function renderFindChip() {
+  const chip = document.getElementById("findChip"), r = findItem();
+  if (!r) {
+    chip.hidden = true;
+    return;
+  }
+  const dot = " \xB7 ", side = findSideTxt(r.side);
+  document.getElementById("findChipTxt").innerHTML = r.kind === "part" ? `<b>${findEsc(r.ref)}</b>` + [r.val, r.pkg, side].filter(Boolean).map((t) => dot + findEsc(t)).join("") : `<b>${findEsc(r.ref)} pin ${findEsc(r.pin || "?")}</b>` + (r.pname && r.pname !== r.pin ? ` (${findEsc(r.pname)})` : "") + [r.net || "no net", side].filter(Boolean).map((t) => dot + findEsc(t)).join("");
+  chip.hidden = false;
+}
+findBtn.onclick = () => findEl.hidden ? openFind() : closeFind();
+findQ.addEventListener("input", () => {
+  findAct = 0;
+  renderFind();
+});
+findQ.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    setFindAct(findAct + (e.key === "ArrowDown" ? 1 : -1));
+  } else if (e.key === "PageDown" || e.key === "PageUp") {
+    e.preventDefault();
+    setFindAct(Math.max(0, Math.min(findRes.length - 1, findAct + (e.key === "PageDown" ? 8 : -8))));
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    findGo(findRes[findAct]);
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    closeFind();
+  }
+});
+findList.addEventListener("mousemove", (e) => {
+  const el = e.target.closest(".fr");
+  if (el && +el.dataset.i !== findAct) setFindAct(+el.dataset.i);
+});
+findList.addEventListener("click", (e) => {
+  const el = e.target.closest(".fr");
+  if (el) findGo(findRes[+el.dataset.i]);
+});
+document.addEventListener("pointerdown", (e) => {
+  if (!findEl.hidden && !findEl.contains(e.target) && !findBtn.contains(e.target)) closeFind();
+}, true);
+addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f" && built && findEl.hidden && bwDlg.hidden && !(typeof cmp !== "undefined" && cmp.on)) {
+    e.preventDefault();
+    openFind();
+  }
+});
+document.getElementById("findChipX").onclick = () => setFindSel(null);
+document.getElementById("findChipTxt").onclick = () => {
+  const r = findItem();
+  if (r) focusPlace(r, findSpan(r));
+};
 var mainEl = document.querySelector("main");
 var fsBtn = document.getElementById("fsBtn");
 var fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
@@ -31761,7 +32126,11 @@ addEventListener("keydown", (e) => {
   else if (k === "f" && !state.is2D) view("flip");
   else if (k === "x") document.getElementById("xrayBtn").click();
   else if (k === "u") toggleFullscreen();
-  else if (k === "?" || k === "/" && e.shiftKey) toggleHelp();
+  else if (k === "?") toggleHelp();
+  else if (k === "/") {
+    e.preventDefault();
+    openFind();
+  }
   else if ((k === "n" || k === "p") && fabSel) stepFab(k === "n" ? 1 : -1);
   else if (k === "Escape") {
     if (!helpEl.hidden) {
@@ -31774,6 +32143,11 @@ addEventListener("keydown", (e) => {
     }
     if (fabSel && !state.meas.pts.length) {
       setFabSel(null);
+      return;
+    }
+    if (findSel && !state.meas.pts.length) {
+      setFindSel(null);
+      if (state.net) setNet(null);
       return;
     }
     state.meas.pts = [];
