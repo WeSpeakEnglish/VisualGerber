@@ -25834,6 +25834,14 @@ function parseGerber(text) {
       if (!hasXY) return;
       D = st.lastD;
     }
+    if (D === 3 && st.region) {
+      // D03 is not allowed inside a region (G36..G37). Older RS-274-D style
+      // generators leave D03 modal from the preceding flashes, so the first
+      // bare coordinate of a contour would flash the current aperture over
+      // the region. Treat it as D02 (move / start contour), like CAM350 does.
+      st.warn.add("D03 inside region treated as D02");
+      D = 2;
+    }
     st.lastD = D;
     const nx = X ?? st.x, ny = Y ?? st.y;
     const ap = st.aps[st.cur];
