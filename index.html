@@ -26679,10 +26679,26 @@ function renderOps(ctx, ops, view) {
 }
 function outlineSegments(ops) {
   const segs = [];
+  const pen = (o) => {
+    try {
+      const w = apSize(o.ap) * opScale(o);
+      return Number.isFinite(w) ? w : 0;
+    } catch {
+      return 0;
+    }
+  };
   for (const o of ops) {
     if (o.t === "line") {
-      if (Math.hypot(o.x2 - o.x1, o.y2 - o.y1) > 1e-6) segs.push([[o.x1, o.y1], [o.x2, o.y2]]);
-    } else if (o.t === "arc") segs.push(arcPoints(o.cx, o.cy, o.r, o.a0, o.a1));
+      if (Math.hypot(o.x2 - o.x1, o.y2 - o.y1) > 1e-6) {
+        const sg = [[o.x1, o.y1], [o.x2, o.y2]];
+        sg.w = pen(o);
+        segs.push(sg);
+      }
+    } else if (o.t === "arc") {
+      const sg = arcPoints(o.cx, o.cy, o.r, o.a0, o.a1);
+      sg.w = pen(o);
+      segs.push(sg);
+    }
     else if (o.t === "region") for (const c of o.contours) {
       const pts = [];
       for (const s of c) {
@@ -26701,7 +26717,7 @@ function chainLoops(segs) {
   for (let k = 0; k < segs.length; k++) {
     if (used[k]) continue;
     used[k] = true;
-    let pts = segs[k].slice(), flipped = false;
+    let pts = segs[k].slice(), flipped = false, w = segs[k].w || 0;
     for (; ; ) {
       if (pts.length > 2 && d2(pts[0], pts[pts.length - 1]) < tol) break;
       const end = pts[pts.length - 1];
@@ -26725,6 +26741,7 @@ function chainLoops(segs) {
       if (bm >= 0) {
         const s = segs[bm];
         pts.push(...(bRev ? s.slice().reverse() : s).slice(1));
+        w = Math.max(w, s.w || 0);
         used[bm] = true;
         found = true;
       }
@@ -26739,7 +26756,10 @@ function chainLoops(segs) {
       const clean = [pts[0]];
       for (const p of pts) if (d2(p, clean[clean.length - 1]) > 1e-4) clean.push(p);
       if (clean.length > 2 && d2(clean[0], clean[clean.length - 1]) < 1e-4) clean.pop();
-      if (clean.length > 2) loops.push(clean);
+      if (clean.length > 2) {
+        clean.w = w;
+        loops.push(clean);
+      }
     }
   }
   return loops;
@@ -27456,8 +27476,13 @@ function buildBoard() {
     renderNetChip();
     return;
   }
-  let outer = null, cutouts = [], outlineFrom = "", ignoredShapes = 0;
-  const loops = layersOf("outline").flatMap((f) => chainLoops(outlineSegments(f.parsed.ops)).map((p) => ({ p, a: Math.abs(polyArea(p)), f: f.name })));
+  let outer = null, cutouts = [], outlineFrom = "", ignoredShapes = 0, ignoredMarks = 0;
+  const loops = layersOf("outline").flatMap((f) => chainLoops(outlineSegments(f.parsed.ops)).map((p) => ({ p, a: Math.abs(polyArea(p)), f: f.name, w: p.w || 0 })));
+  const markLoop = (l, host) => {
+    const q = polyBounds(l.p), big = Math.max(q[2] - q[0], q[3] - q[1]);
+    if (big < 0.6) return true;
+    return host && host.w > 0 && l.w > 0 && l.w < host.w * 0.75 && big < 6;
+  };
   const pads = padPoints();
   const sample = pads.length > 300 ? pads.filter((_, i) => i % Math.ceil(pads.length / 300) === 0) : pads;
   let outerL = null, panel = null, panelBoards = [], routeLines = [];
@@ -27482,7 +27507,8 @@ function buildBoard() {
     for (const l of loops) {
       if (panel.boards.includes(l) || l === frame) continue;
       const host = panel.boards.find((bl) => l.a < bl.a * 0.95 && pip(l.p[0], bl.p) && distToPoly(l.p[0], bl.p) > 0.01);
-      if (host && !cutouts.some((c) => pip(l.p[0], c))) cutouts.push(l.p);
+      if (host && markLoop(l, host)) ignoredMarks++;
+      else if (host && !cutouts.some((c) => pip(l.p[0], c))) cutouts.push(l.p);
     }
     outerL = { p: outer, f: outlineFrom, panel: true };
   } else if (sample.length && loops.length) {
@@ -27500,7 +27526,8 @@ function buildBoard() {
     outlineFrom = outerL.f;
     for (const l of loops) {
       if (l === outerL) continue;
-      if (l.a < outerL.a * 0.95 && pip(l.p[0], outer) && !cutouts.some((c) => pip(l.p[0], c))) cutouts.push(l.p);
+      if (l.a < outerL.a * 0.95 && pip(l.p[0], outer) && markLoop(l, outerL)) ignoredMarks++;
+      else if (l.a < outerL.a * 0.95 && pip(l.p[0], outer) && !cutouts.some((c) => pip(l.p[0], c))) cutouts.push(l.p);
       else if (l.a > outerL.a) ignoredShapes++;
     }
   }
@@ -27537,7 +27564,7 @@ function buildBoard() {
     outer = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]];
   }
   const W = b[2] - b[0], H = b[3] - b[1], cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
-  state.board = { w: W, h: H, hasOutline: !!outerL, outlineFrom, ignoredShapes, cutouts: cutouts.length, panel: panel ? { n: panel.boards.length, cols: panel.cols, rows: panel.rows, w: panel.boards[0] && polyBounds(panel.boards[0].p) } : null };
+  state.board = { w: W, h: H, hasOutline: !!outerL, outlineFrom, ignoredShapes, ignoredMarks, cutouts: cutouts.length, panel: panel ? { n: panel.boards.length, cols: panel.cols, rows: panel.rows, w: panel.boards[0] && polyBounds(panel.boards[0].p) } : null };
   const s = Math.min(maxTex / Math.max(W, H), 120);
   const view = { minX: b[0], maxY: b[3], s, W: Math.max(4, Math.round(W * s)), H: Math.max(4, Math.round(H * s)) };
   const innerNo = (f) => {
@@ -30160,7 +30187,7 @@ function updateInfo() {
   const rows = [
     ["Size", `${fmtL(b.w, false)} \xD7 ${fmtL(b.h)}`],
     ["Copper", cuLabel() + " outer layers"],
-    ["Outline", b.hasOutline ? "From " + b.outlineFrom + (b.cutouts ? ` \xB7 ${b.cutouts} cutout${b.cutouts > 1 ? "s" : ""}` : "") + (b.ignoredShapes ? ` \xB7 ${b.ignoredShapes} larger shape${b.ignoredShapes > 1 ? "s" : ""} ignored (drawing frame)` : "") : "Not found \xB7 framed around the pads"],
+    ["Outline", b.hasOutline ? "From " + b.outlineFrom + (b.cutouts ? ` \xB7 ${b.cutouts} cutout${b.cutouts > 1 ? "s" : ""}` : "") + (b.ignoredShapes ? ` \xB7 ${b.ignoredShapes} larger shape${b.ignoredShapes > 1 ? "s" : ""} ignored (drawing frame)` : "") + (b.ignoredMarks ? ` \xB7 ${b.ignoredMarks} text/marking loop${b.ignoredMarks > 1 ? "s" : ""} ignored` : "") : "Not found \xB7 framed around the pads"],
     ...b.panel ? [["Panel", `${b.panel.n} boards (${b.panel.cols} \xD7 ${b.panel.rows})` + (b.panel.w ? ` \xB7 each ${fmtL(b.panel.w[2] - b.panel.w[0], false)} \xD7 ${fmtL(b.panel.w[3] - b.panel.w[1])}` : "")]] : [],
     ["Holes", !built ? "\u2014" : !state.files.some((f) => /^drill/.test(f.type) && f.parsed && !f.err) ? "None \u2014 no drill file loaded" : `${built.cut.length + built.painted.length + built.castell.length}` + [built.castell.length ? `${built.castell.length} castellated` : "", built.painted.length ? `${built.painted.length} drawn flat` : ""].filter(Boolean).map((x, i, a) => (i ? "" : " (") + x + (i === a.length - 1 ? ")" : ", ")).join("")],
     ["Thickness", state.thick + " mm"]
