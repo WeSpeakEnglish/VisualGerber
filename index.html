@@ -26425,7 +26425,7 @@ function detectType(name, text) {
     if (f[0] === "drillmap") return "ignore";
   }
   const has = (re) => re.test(n);
-  if (has(/edge[._ -]?cuts|outline|profile|border|dimension|board[._ -]?shape|\.(gko|gm1|gml|dim|oln|bdr|mill)$/)) return "outline";
+  if (has(/edge[._ -]?cuts|outline|profile|border|dimension|board[._ -]?shape|\.(gko|gm|gm1|gml|dim|oln|bdr|mill)$/)) return "outline";
   if (has(/f[._]mask|top[._ -]?(solder)?[._ -]?mask|(solder)?mask[._ -]?top|\.(gts|stc|smt|tsm)$/)) return "top-mask";
   if (has(/b[._]mask|bot(tom)?[._ -]?(solder)?[._ -]?mask|(solder)?mask[._ -]?bot|\.(gbs|sts|smb|bsm)$/)) return "bottom-mask";
   if (has(/f[._]silk|top[._ -]?silk|silk[a-z]*[._ -]?top|top[._ -]?legend|\.(gto|plc|sst|tsk)$/)) return "top-silk";
@@ -26455,7 +26455,7 @@ function bareLayerType(k) {
   if (/^(gtp|crc|spt|tsp|sptop|pastetop)$/.test(k)) return "top-paste";
   if (/^(gbp|crs|spb|bsp|spbot|pastebottom)$/.test(k)) return "bottom-paste";
   if (/^(g|gp|in|inner|l)\d+$/.test(k) && !/^l(1|0)$/.test(k)) return "inner";
-  if (/^(gko|gm1|gml|rout|route|routing|outline|profile|dim|oln|bdr|mill|milling)$/.test(k)) return "outline";
+  if (/^(gko|gm|gm1|gml|rout|route|routing|outline|profile|dim|oln|bdr|mill|milling)$/.test(k)) return "outline";
   if (/^(drl|drill|ncdrill|nc|thruhole|pth|npth|plated|nonplated)[._ -]?\d*$/.test(k)) return "drill-gerber";
   return null;
 }
@@ -27478,10 +27478,16 @@ function buildBoard() {
   }
   let outer = null, cutouts = [], outlineFrom = "", ignoredShapes = 0, ignoredMarks = 0;
   const loops = layersOf("outline").flatMap((f) => chainLoops(outlineSegments(f.parsed.ops)).map((p) => ({ p, a: Math.abs(polyArea(p)), f: f.name, w: p.w || 0 })));
+  const edgeW = /* @__PURE__ */ new Map();
+  for (const l of loops) {
+    const e = edgeW.get(l.f);
+    if (!e || l.a > e.a) edgeW.set(l.f, l);
+  }
   const markLoop = (l, host) => {
     const q = polyBounds(l.p), big = Math.max(q[2] - q[0], q[3] - q[1]);
     if (big < 0.6) return true;
-    return host && host.w > 0 && l.w > 0 && l.w < host.w * 0.75 && big < 6;
+    const ref = l.f === host?.f ? host : edgeW.get(l.f);
+    return ref && ref !== l && ref.w > 0 && l.w > 0 && l.w < ref.w * 0.75 && big < 6;
   };
   const pads = padPoints();
   const sample = pads.length > 300 ? pads.filter((_, i) => i % Math.ceil(pads.length / 300) === 0) : pads;
