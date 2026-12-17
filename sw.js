@@ -1,7 +1,11 @@
 // VisualGerber service worker: makes the hosted app work offline.
 // Strategy: network first (you always get the newest deployed version when online),
 // falling back to the cached copy when offline. No version bump needed on release.
+<<<<<<< HEAD
 const CACHE = 'visualgerber-v1.1.3';
+=======
+const CACHE = 'visualgerber-v1.1.5';
+>>>>>>> e2c6831 (Fix ODB++ surface holes attached to wrong island)
 const PRECACHE = [
   './',
   'index.html',

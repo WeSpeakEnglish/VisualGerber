@@ -31038,10 +31038,50 @@ function odbSurface(ft, out, XY, f) {
     }
   };
   const groups = [];
+  // ODB++ does not require a hole to follow its own island: Altium writes all
+  // islands of a text string first and all holes after them. Attach each hole
+  // to the smallest island that actually contains it.
+  const flat = (segs) => {
+    const pts = [[segs[0].x, segs[0].y]];
+    let px2 = segs[0].x, py2 = segs[0].y;
+    for (const s of segs.slice(1)) {
+      if (s.t === "A") {
+        const a0 = Math.atan2(py2 - s.cy, px2 - s.cx), r = Math.hypot(px2 - s.cx, py2 - s.cy);
+        let d = Math.atan2(s.y - s.cy, s.x - s.cx) - a0;
+        if (s.cw) { if (d >= 0) d -= 2 * Math.PI; } else if (d <= 0) d += 2 * Math.PI;
+        for (let i = 1; i < 8; i++) pts.push([s.cx + r * Math.cos(a0 + d * i / 8), s.cy + r * Math.sin(a0 + d * i / 8)]);
+      }
+      pts.push([s.x, s.y]);
+      px2 = s.x;
+      py2 = s.y;
+    }
+    return pts;
+  };
+  const inside = (x, y, poly) => {
+    let ins = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) ins = !ins;
+    }
+    return ins;
+  };
+  const pendingHoles = [];
   for (const c of ft.contours) {
     if (c.segs.length < 2) continue;
-    if (!c.hole || !groups.length) groups.push({ island: c.segs, holes: [] });
-    else groups[groups.length - 1].holes.push(c.segs);
+    if (!c.hole) {
+      const poly = flat(c.segs);
+      groups.push({ island: c.segs, holes: [], poly, area: Math.abs(area2(c.segs)) });
+    } else pendingHoles.push({ segs: c.segs, after: groups.length - 1 });
+  }
+  for (const h of pendingHoles) {
+    const hp = flat(h.segs);
+    let best = null;
+    for (const g of groups) {
+      if (best && g.area >= best.area) continue;
+      if (hp.every(([x, y]) => inside(x, y, g.poly)) || inside(hp[0][0], hp[0][1], g.poly) && hp.filter(([x, y]) => inside(x, y, g.poly)).length * 2 > hp.length) best = g;
+    }
+    if (!best && h.after >= 0) best = groups[h.after];
+    if (best) best.holes.push(h.segs);
   }
   if (!groups.length) return;
   out.push("G36*");
